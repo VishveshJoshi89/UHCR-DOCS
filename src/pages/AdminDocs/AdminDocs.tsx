@@ -17,27 +17,32 @@ export function AdminDocs() {
   const branch = import.meta.env.VITE_GITHUB_BRANCH || 'main';
   const GITHUB_TOKEN = localStorage.getItem('github_token') || '';
 
-  useEffect(() => {
-    loadFileList();
-  }, []);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const loadFileList = () => setRefreshKey((k) => k + 1);
 
-  const loadFileList = async () => {
-    try {
-      const response = await fetch(
-        `https://api.github.com/repos/${repo}/contents/public/docs?ref=${branch}`
-      );
-      const data = await response.json();
-      const mdFiles = data
-        .filter((file: any) => file.name.endsWith('.md'))
-        .map((file: any) => ({
-          name: file.name,
-          path: file.path,
-        }));
-      setFiles(mdFiles);
-    } catch (err) {
-      setMessage(`Error loading files: ${err}`);
-    }
-  };
+  useEffect(() => {
+    let active = true;
+    fetch(`https://api.github.com/repos/${repo}/contents/public/docs?ref=${branch}`)
+      .then((response) => response.json() as Promise<DocFile[]>)
+      .then((data) => {
+        if (!active) return;
+        const mdFiles = data
+          .filter((file) => file.name.endsWith('.md'))
+          .map((file) => ({
+            name: file.name,
+            path: file.path,
+          }));
+        setFiles(mdFiles);
+      })
+      .catch((err) => {
+        if (active) {
+          setMessage(`Error loading files: ${err}`);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [repo, branch, refreshKey]);
 
   const loadFileContent = async (path: string) => {
     try {

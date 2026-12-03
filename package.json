@@ -1,13 +1,16 @@
 {
   "name": "uhcr-docs",
   "private": true,
-  "version": "0.0.0",
+  "version": "3.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "docs:check": "tsc -p tsconfig.scripts.json && node node_modules/.tmp/scripts/generate-ai-assets.js --check",
+    "docs:assets": "tsc -p tsconfig.scripts.json && node node_modules/.tmp/scripts/generate-ai-assets.js",
+    "mcp:build": "tsc -p mcp-ts/tsconfig.json"
   },
   "dependencies": {
     "flexsearch": "^0.8.212",

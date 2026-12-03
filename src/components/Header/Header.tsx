@@ -15,15 +15,17 @@ export function Header({ onMenuClick }: HeaderProps) {
     <header className="site-header">
       <div className="header-content">
         <div className="header-left">
-          <button
-            className="mobile-menu-button"
-            onClick={onMenuClick}
-            aria-label="Toggle navigation menu"
-          >
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
-            </svg>
-          </button>
+          {onMenuClick && (
+            <button
+              className="mobile-menu-button"
+              onClick={onMenuClick}
+              aria-label="Toggle navigation menu"
+            >
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+              </svg>
+            </button>
+          )}
 
           <Link to="/" className="logo-link">
             <img src={logo} alt="UHCR Logo" className="logo" />
@@ -32,12 +34,7 @@ export function Header({ onMenuClick }: HeaderProps) {
         </div>
 
         <div className="header-right">
-          {/* <SearchBar /> */}
-
-          <Link to="/ide" className="plugin-builder-link">
-            ⚡
-            <span>IDE</span>
-          </Link>
+          <SearchBar />
 
           <Link to="/plugin-builder" className="plugin-builder-link">
             🔌

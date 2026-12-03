@@ -16,9 +16,13 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
 
       - run: npm ci
+
+      - run: npm run docs:check
+
+      - run: npm run mcp:build
 
       - run: npm run build
 
