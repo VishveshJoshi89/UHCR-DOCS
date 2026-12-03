@@ -1,10 +1,10 @@
 # MCP Integration: Getting Started
 
-UHCR has two distinct MCP servers. Choose the server that matches the work the agent needs to perform.
+UHCR provides two separate MCP servers. They serve different purposes and can be connected to the same AI agent.
 
-## A. Start the UHCR Docs MCP
+## A. UHCR Docs MCP — learning and implementation guidance
 
-Use this server when an AI agent needs to learn how to install UHCR, understand its APIs, read examples, or plan an implementation. It is a read-only documentation service.
+Use the Docs MCP when an agent needs to understand UHCR before writing code: installation, APIs, examples, architecture, safety rules, backend behavior, or migration guidance.
 
 From the UHCR-DOCS repository root:
 
@@ -15,7 +15,7 @@ npm run mcp:build
 node mcp-ts/dist/server.js
 ```
 
-The server uses stdio, so it is normally launched directly by the AI host rather than in a separate terminal. Configure the host with an entry like:
+Usually the MCP host launches the stdio process directly. Configure it with the absolute path:
 
 ```json
 {
@@ -28,21 +28,21 @@ The server uses stdio, so it is normally launched directly by the AI host rather
 }
 ```
 
-The Docs MCP offers `list_doc_pages`, `get_doc_page`, `get_section`, `search_docs`, and `get_uhcr_overview`. It does not call the UHCR runtime.
+The Docs MCP provides five read-only tools: `list_doc_pages`, `get_doc_page`, `get_section`, `search_docs`, and `get_uhcr_overview`. It does not inspect hardware or invoke the UHCR runtime.
 
-## B. Start the UHCR Runtime MCP
+## B. UHCR Runtime MCP — monitoring and optimization operations
 
-Use this server when an AI agent needs to interact with the installed UHCR runtime for hardware/backend discovery, telemetry, benchmarks, or other tools implemented by the package.
+Use the Runtime MCP when an agent needs to interact with an installed UHCR runtime, such as discovering available hardware/backends, reading runtime telemetry, running benchmarks, or invoking other operations supported by that package release.
 
 ```bash
 uhcr mcp_start
 ```
 
-The runtime server is provided by the UHCR Python package, not by this documentation website. Its available transports, tool permissions, and configuration are defined by the installed UHCR release. See [Runtime MCP Tools Reference](tools-reference.md) and [Runtime MCP API Reference](../api-reference/mcp-server.md).
+This server is shipped inside the UHCR Python package. It is not hosted by this documentation website. Consult the runtime tool reference for the capabilities and security controls implemented by the installed release.
 
-## C. Connect both servers to one AI agent
+## C. Connect both servers
 
-You can register both servers as separate MCP entries. This allows the agent to consult documentation first and then use the Runtime MCP when it needs to perform a supported runtime action.
+A compatible agent host can register the two servers independently:
 
 ```json
 {
@@ -59,21 +59,21 @@ You can register both servers as separate MCP entries. This allows the agent to 
 }
 ```
 
-The runtime entry assumes the UHCR CLI is installed and available on the MCP host's PATH. Keep each server's configuration and permissions independent.
+The runtime entry assumes the UHCR CLI is installed and available on the MCP host's PATH. Keep their permissions and configuration separate. A sensible workflow is to read the docs first, then use runtime tools only for supported actions that the user has authorized.
 
 ## Verify the Docs MCP
 
-Run its automated checks from the repository root:
+Run from the UHCR-DOCS repository root:
 
 ```bash
 npm run docs:assets
 npm run mcp:test
 ```
 
-For an MCP client, verify that the Docs MCP lists five documentation tools and that `search_docs` or `get_doc_page` returns Markdown content.
+Then verify in your MCP client that it discovers the five documentation tools and can retrieve a Markdown page.
 
-## Next steps
+## Related documentation
 
-- [Docs MCP README](../../mcp-ts/README.md)
-- [Runtime MCP Tools Reference](tools-reference.md)
+- [MCP Integration Overview](overview.md)
+- [MCP Tools Reference](tools-reference.md)
 - [AI Agent Integration](ai-agent-integration.md)
