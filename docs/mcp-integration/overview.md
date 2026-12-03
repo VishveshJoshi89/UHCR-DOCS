@@ -1,28 +1,49 @@
 # MCP Integration Overview
 
-UHCR 6.0 ships a single, canonical **Model Context Protocol (MCP)** server (`uhcr.mcp.server.MCPServer` v6.0.0) that lets AI agents inspect hardware, compile IR, run benchmarks, execute tensor operations, and read actual runtime telemetry over **JSON-RPC 2.0**.
+UHCR has **two separate MCP servers** with different responsibilities. They can be connected to the same AI agent, but they are not the same process and should not be confused.
 
-!!! note "UHCR 6.0 Feature"
-    UHCR 6.0 consolidates all earlier experimental MCP drafts into one canonical `MCPServer` implementing MCP protocol version `2024-11-05` with `stdio` and `http` transports.
+## 1. UHCR Docs MCP — documentation and implementation guidance
 
-## Capabilities Exposed to AI Agents
+The TypeScript server in this repository (`UHCR-DOCS/mcp-ts`) is a **read-only documentation server**. It gives AI agents the knowledge they need to understand UHCR before writing code: installation, APIs, JIT usage, tensors, backends, architecture, safety rules, examples, and migration guidance.
 
-- **Hardware Discovery**: `detect_hardware`, `list_backends`
-- **JIT Compilation & Telemetry**: `compile_ir`, `get_runtime_telemetry`
-- **Tensor Compute**: `tensor_add`, `tensor_matmul`
-- **Benchmarking & Tuning**: `run_benchmark`, `get_performance_tips`
-- **Plugin Loading**: `load_plugin` (enforced by `PluginPermissionPolicy`)
+It exposes documentation discovery, search, and retrieval tools. It does not inspect the host's hardware, access a running UHCR runtime, compile IR, execute workloads, benchmark, load plugins, or optimize live applications.
 
-## Supported Transports
+GitHub Pages hosts the static documentation and generated index. It does not execute the MCP process; the Docs MCP runs locally as a Node.js stdio process.
 
-| Transport | Use Case | Authentication |
-| :--- | :--- | :--- |
-| **`stdio`** | Local desktop IDEs & agents (Claude Desktop, Cursor, VS Code Copilot) | OS process isolation |
-| **`http`** | Remote agents, CI services, containerized runners | Optional Bearer Token (`UHCR_MCP_AUTH_TOKEN`) |
+## 2. UHCR Runtime MCP — runtime monitoring and optimization
 
-## Next Steps
+The separate MCP server inside the **UHCR Python package** gives AI agents access to the runtime capabilities implemented by UHCR, such as hardware/backend discovery, runtime telemetry, benchmarking, and supported compute or optimization operations.
 
-- [Getting Started with MCP](getting-started.md)
-- [MCP Tools Reference](tools-reference.md)
+This is the server to use when an agent must interact with an installed/running UHCR runtime. It is not hosted by this documentation site.
+
+## Why keep them separate?
+
+- **Docs MCP is the knowledge plane:** it teaches an agent how to use UHCR and what the documented APIs support.
+- **Runtime MCP is the execution/operations plane:** it lets the agent inspect or invoke supported UHCR runtime functionality.
+- Documentation lookup should remain read-only and safe; it should not implicitly gain machine-control privileges.
+- An AI agent may connect to either server independently or to both, depending on whether it needs to learn, operate, or do both.
+
+## Docs MCP tools
+
+- `list_doc_pages` — enumerate documentation pages.
+- `get_doc_page` — retrieve a Markdown page.
+- `get_section` — retrieve an entire documentation section.
+- `search_docs` — search the documentation corpus.
+- `get_uhcr_overview` — retrieve the UHCR overview.
+
+All documentation tools are read-only. The Docs MCP also exposes read-only resources and prompts.
+
+## Runtime MCP documentation
+
+The following pages describe the Runtime MCP shipped in the UHCR package:
+
+- [Runtime MCP Getting Started](getting-started.md)
+- [Runtime MCP Tools Reference](tools-reference.md)
+- [Runtime MCP API Reference](../api-reference/mcp-server.md)
 - [AI Agent Integration](ai-agent-integration.md)
-- [Authentication](authentication.md)
+
+## Next steps
+
+- [Build and connect the Docs MCP](../../mcp-ts/README.md)
+- [Runtime MCP Getting Started](getting-started.md)
+- [AI Agent Integration](ai-agent-integration.md)
