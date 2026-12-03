@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - uhcr_docs_v3
 
 permissions:
   contents: read
@@ -16,7 +17,7 @@ jobs:
 
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup Node
         uses: actions/setup-node@v5
