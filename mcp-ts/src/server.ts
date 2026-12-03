@@ -612,6 +612,12 @@ function rpcResult(
   // Modern MCP responses identify the server in result._meta. Legacy
   // initialize-era clients continue to receive the original response shape.
   if (protocolVersion === MCP_PROTOCOL_VERSION) {
+    // Every modern result carries a resultType. Tool calls use this same
+    // envelope, so clients can distinguish complete results from streaming
+    // or task-backed responses.
+    if (typeof result.resultType !== "string") {
+      result.resultType = "complete";
+    }
     result._meta = {
       ...(isRecord(result._meta) ? result._meta : {}),
       [META_SERVER_INFO]: { name: SERVER_NAME, version: SERVER_VERSION },
