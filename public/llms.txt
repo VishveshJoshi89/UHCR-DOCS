@@ -1,13 +1,81 @@
-# UHCR Documentation
-Welcome to the Universal Hardware Compilation Runtime (UHCR) documentation. 
+# UHCR 6.0 Documentation (llms.txt)
 
-## Navigation Map
-All documentation pages use hash-routing for static hosting safety.
+> Universal Hardware-Aware Compute Runtime (UHCR 6.0) — a high-performance, safety-first Python JIT compiler and hardware-aware compute runtime for x86-64, AArch64, RISC-V, and CUDA accelerators.
 
-- Core Overview: https://vishveshjoshi89.github.io/UHCR-DOCS/#/
-- Getting Started Guide: https://vishveshjoshi89.github.io/UHCR-DOCS/#/docs/quickstart
-- Plugin Builder Workspace: https://vishveshjoshi89.github.io/UHCR-DOCS/#/plugin-builder
-- Working of UHCR: https://vishveshjoshi89.github.io/UHCR-DOCS/#/docs/how-uhcr-works
+- Base URL: https://vishveshjoshi89.github.io/UHCR-DOCS/
+- Full Corpus: https://vishveshjoshi89.github.io/UHCR-DOCS/llms-full.txt
+- MCP JSON Index: https://vishveshjoshi89.github.io/UHCR-DOCS/mcp-index.json
+- Repository: https://github.com/VishveshJoshi89/UHCR
 
-## Project Architecture Notes
-UHCR provides an interactive runtime plugin builder environment for JIT compiling across CPU, GPU, and custom hardware backends.
+## Core
+- [Home](https://vishveshjoshi89.github.io/UHCR-DOCS/)
+
+## Getting Started
+- [Installation](https://vishveshjoshi89.github.io/UHCR-DOCS/getting-started/installation/)
+- [Quick Start](https://vishveshjoshi89.github.io/UHCR-DOCS/getting-started/quick-start/)
+- [First Program](https://vishveshjoshi89.github.io/UHCR-DOCS/getting-started/first-program/)
+
+## User Guide
+- [JIT Compilation](https://vishveshjoshi89.github.io/UHCR-DOCS/user-guide/jit-compilation/)
+- [Tensor Operations](https://vishveshjoshi89.github.io/UHCR-DOCS/user-guide/tensor-operations/)
+- [Hardware Detection](https://vishveshjoshi89.github.io/UHCR-DOCS/user-guide/hardware-detection/)
+- [Backend Selection](https://vishveshjoshi89.github.io/UHCR-DOCS/user-guide/backend-selection/)
+- [Performance Tuning](https://vishveshjoshi89.github.io/UHCR-DOCS/user-guide/performance-tuning/)
+
+## Safety
+- [Overview](https://vishveshjoshi89.github.io/UHCR-DOCS/safety/overview/)
+- [Memory Protection](https://vishveshjoshi89.github.io/UHCR-DOCS/safety/memory-protection/)
+- [Integer Checks](https://vishveshjoshi89.github.io/UHCR-DOCS/safety/integer-checks/)
+- [IR Validation](https://vishveshjoshi89.github.io/UHCR-DOCS/safety/ir-validation/)
+- [Limitations](https://vishveshjoshi89.github.io/UHCR-DOCS/safety/limitations/)
+
+## MCP Integration
+- [Overview](https://vishveshjoshi89.github.io/UHCR-DOCS/mcp-integration/overview/)
+- [Getting Started](https://vishveshjoshi89.github.io/UHCR-DOCS/mcp-integration/getting-started/)
+- [Tools Reference](https://vishveshjoshi89.github.io/UHCR-DOCS/mcp-integration/tools-reference/)
+- [AI Agent Integration](https://vishveshjoshi89.github.io/UHCR-DOCS/mcp-integration/ai-agent-integration/)
+- [Authentication](https://vishveshjoshi89.github.io/UHCR-DOCS/mcp-integration/authentication/)
+
+## Plugin Development
+- [Overview](https://vishveshjoshi89.github.io/UHCR-DOCS/plugin-development/overview/)
+- [Creating Plugins](https://vishveshjoshi89.github.io/UHCR-DOCS/plugin-development/creating-plugins/)
+- [Security Policies](https://vishveshjoshi89.github.io/UHCR-DOCS/plugin-development/security-policies/)
+- [Backend Plugins](https://vishveshjoshi89.github.io/UHCR-DOCS/plugin-development/backend-plugins/)
+- [Kernel Plugins](https://vishveshjoshi89.github.io/UHCR-DOCS/plugin-development/kernel-plugins/)
+
+## API Reference
+- [uhcr Module](https://vishveshjoshi89.github.io/UHCR-DOCS/api-reference/uhcr-module/)
+- [JIT Decorator](https://vishveshjoshi89.github.io/UHCR-DOCS/api-reference/jit-decorator/)
+- [Tensor API](https://vishveshjoshi89.github.io/UHCR-DOCS/api-reference/tensor-api/)
+- [Runtime API](https://vishveshjoshi89.github.io/UHCR-DOCS/api-reference/runtime-api/)
+- [IR Builder](https://vishveshjoshi89.github.io/UHCR-DOCS/api-reference/ir-builder/)
+- [MCP Server](https://vishveshjoshi89.github.io/UHCR-DOCS/api-reference/mcp-server/)
+- [CLI Commands](https://vishveshjoshi89.github.io/UHCR-DOCS/api-reference/cli-commands/)
+
+## Architecture
+- [Overview](https://vishveshjoshi89.github.io/UHCR-DOCS/architecture/overview/)
+- [IR Compiler](https://vishveshjoshi89.github.io/UHCR-DOCS/architecture/ir-compiler/)
+- [Backends](https://vishveshjoshi89.github.io/UHCR-DOCS/architecture/backends/)
+- [Memory Management](https://vishveshjoshi89.github.io/UHCR-DOCS/architecture/memory-management/)
+- [Safety Checkers](https://vishveshjoshi89.github.io/UHCR-DOCS/architecture/safety-checkers/)
+
+## Migration
+- [Version History](https://vishveshjoshi89.github.io/UHCR-DOCS/migration/version-history/)
+- [From UHCR 5.3](https://vishveshjoshi89.github.io/UHCR-DOCS/migration/from-5.3/)
+- [Breaking Changes](https://vishveshjoshi89.github.io/UHCR-DOCS/migration/breaking-changes/)
+
+## Tutorials
+- [Matrix Multiplication](https://vishveshjoshi89.github.io/UHCR-DOCS/tutorials/matrix-multiplication/)
+- [Custom Kernels](https://vishveshjoshi89.github.io/UHCR-DOCS/tutorials/custom-kernels/)
+- [AI Agent Workflows](https://vishveshjoshi89.github.io/UHCR-DOCS/tutorials/ai-agent-workflows/)
+
+## Benchmarks
+- [Methodology](https://vishveshjoshi89.github.io/UHCR-DOCS/benchmarks/methodology/)
+- [Results](https://vishveshjoshi89.github.io/UHCR-DOCS/benchmarks/results/)
+- [Reproducing](https://vishveshjoshi89.github.io/UHCR-DOCS/benchmarks/reproducing/)
+
+## Development
+- [Contributing](https://vishveshjoshi89.github.io/UHCR-DOCS/development/contributing/)
+- [Building from Source](https://vishveshjoshi89.github.io/UHCR-DOCS/development/building-from-source/)
+- [Testing](https://vishveshjoshi89.github.io/UHCR-DOCS/development/testing/)
+- [Release Process](https://vishveshjoshi89.github.io/UHCR-DOCS/development/release-process/)

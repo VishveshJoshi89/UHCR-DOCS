@@ -60,6 +60,7 @@
 - [Safety Checkers](https://vishveshjoshi89.github.io/UHCR-DOCS/architecture/safety-checkers/)
 
 ## Migration
+- [Version History](https://vishveshjoshi89.github.io/UHCR-DOCS/migration/version-history/)
 - [From UHCR 5.3](https://vishveshjoshi89.github.io/UHCR-DOCS/migration/from-5.3/)
 - [Breaking Changes](https://vishveshjoshi89.github.io/UHCR-DOCS/migration/breaking-changes/)
 

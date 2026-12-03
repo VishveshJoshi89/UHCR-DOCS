@@ -135,6 +135,7 @@ nav:
     - Memory Management: architecture/memory-management.md
     - Safety Checkers: architecture/safety-checkers.md
   - Migration:
+    - Version History: migration/version-history.md
     - From UHCR 5.3: migration/from-5.3.md
     - Breaking Changes: migration/breaking-changes.md
   - Tutorials:

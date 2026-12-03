@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://vishveshjoshi89.github.io/UHCR-DOCS/sitemap.xml

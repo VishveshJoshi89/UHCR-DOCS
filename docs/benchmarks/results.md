@@ -1,6 +1,8 @@
 # Benchmark Results
 
-Representative measurements captured on an **Intel Core i7-7600U CPU @ 2.80GHz** (`cpu_avx2` backend, 256-bit YMM vectorization, `aes`, `avx`, `avx2`, `bmi1`, `bmi2`, `fma`, `popcnt`, `sse4_2`).
+> **Coming in Version 6.1:** Official UHCR 6.0 benchmark results across all backends (`x86-64`, `AArch64`, `RISC-V`, and `CUDA`) will be released in **UHCR 6.1**.
+
+The representative measurements below are from earlier baseline testing on an **Intel Core i7-7600U CPU @ 2.80GHz** (`cpu_avx2` backend, 256-bit YMM vectorization, `aes`, `avx`, `avx2`, `bmi1`, `bmi2`, `fma`, `popcnt`, `sse4_2`).
 
 ## CPU Workload Comparison
 

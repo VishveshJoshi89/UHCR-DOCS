@@ -1,0 +1,787 @@
+================================================================================
+UHCR 6.0 DOCUMENTATION GENERATION GUIDE
+================================================================================
+
+This document provides structured guidance for generating comprehensive
+documentation for UHCR 6.0. Use this as a prompt for documentation generation
+tools, AI assistants, or as a manual guide for technical writers.
+
+================================================================================
+SECTION 1: DOCUMENTATION STRUCTURE
+================================================================================
+
+The complete UHCR 6.0 documentation should include:
+
+1. README.md (already exists)
+   - Project overview
+   - Quick start guide
+   - Installation instructions
+   - Basic examples
+
+2. API Reference Documentation
+   - Python API (uhcr.jit, Tensor, IR)
+   - Native Safety ABI
+   - MCP Server API
+   - CLI Commands
+
+3. User Guides
+   - Getting Started Guide
+   - JIT Compilation Guide
+   - Tensor Operations Guide
+   - Backend Selection Guide
+   - Performance Tuning Guide
+   - MCP Integration Guide
+
+4. Developer Documentation
+   - Architecture Overview
+   - IR Design Document
+   - Code Generation Details
+   - Backend Implementation Guide
+   - Contributing Guide
+   - Testing Guide
+
+5. Reference Material
+   - Supported Platforms Matrix
+   - Performance Benchmarks
+   - Troubleshooting Guide
+   - FAQ
+   - Migration Guide (5.3 → 6.0)
+
+================================================================================
+SECTION 2: API REFERENCE - PYTHON JIT INTERFACE
+================================================================================
+
+GENERATE DOCUMENTATION FOR:
+
+## uhcr.jit Decorator
+
+```python
+@uhcr.jit(eager=True, backend='auto', safety_checks=True, cache=True)
+def function_to_compile(...):
+    ...
+```
+
+DOCUMENT:
+- Purpose: Just-in-time compilation of Python functions to native code
+- Parameters:
+  * eager (bool): Compile immediately (True) or on first call (False)
+  * backend (str): Target backend ('auto', 'cpu_avx2', 'cpu_avx512', 'vulkan')
+  * safety_checks (bool): Enable runtime safety validation
+  * cache (bool): Enable compilation caching
+- Return value: Compiled callable or compilation wrapper
+- Exceptions: CompilationError, ValidationError
+- Examples:
+  * Basic function compilation
+  * Loop compilation
+  * Function with control flow
+  * Fallback behavior
+- Performance considerations
+- Limitations and unsupported features
+
+## uhcr.Tensor Class
+
+```python
+tensor = uhcr.Tensor(data, dtype='f32', shape=None)
+```
+
+DOCUMENT:
+- Constructor parameters:
+  * data: nested lists, numpy array, or buffer
+  * dtype: 'f32' (float32) or 'f64' (float64)
+  * shape: explicit shape specification or auto-inferred
+- Properties:
+  * shape: Tensor dimensions
+  * dtype: Data type
+  * size: Total element count
+  * ndim: Number of dimensions
+- Methods:
+  * to_numpy(): Convert to NumPy array (requires NumPy)
+  * reshape(shape): Change tensor shape
+  * flatten(): Flatten to 1D
+- Operations:
+  * add(other): Element-wise addition
+  * multiply(other): Element-wise multiplication
+  * subtract(other): Element-wise subtraction
+  * divide(other): Element-wise division
+  * matmul(other): Matrix multiplication with automatic backend dispatch
+- Backend dispatch behavior:
+  * When NumPy/BLAS is used (≥64x64 matrices)
+  * When native UHCR code is used
+  * Fallback scenarios
+- Examples for each operation
+- Performance characteristics
+- Edge cases: empty tensors, scalar tensors, mismatched shapes
+
+## uhcr.IR Module
+
+```python
+from uhcr.ir import *
+```
+
+DOCUMENT:
+- IR construction functions:
+  * Function, Block, Instruction creation
+  * Type system (Int32, Int64, Float32, Float64, Void, etc.)
+  * Operations (Add, Sub, Mul, Div, etc.)
+  * Control flow (Branch, Jump, Return)
+  * Memory operations (Load, Store, Alloc)
+- IR validation:
+  * Type checking
+  * Block structure validation
+  * Use-before-define checks
+- Manual IR compilation
+- Debugging IR code
+- Examples of hand-written IR
+
+================================================================================
+SECTION 3: API REFERENCE - NATIVE SAFETY ABI
+================================================================================
+
+GENERATE DOCUMENTATION FOR:
+
+## Safety ABI v6.0
+
+The native C++ safety library provides overflow-safe operations and bounds
+checking. Exposed through ctypes bindings.
+
+DOCUMENT:
+- Safety operations:
+  * safe_add_i64(a, b, result_ptr): Safe 64-bit signed addition
+  * safe_sub_i64(a, b, result_ptr): Safe 64-bit signed subtraction
+  * safe_mul_i64(a, b, result_ptr): Safe 64-bit signed multiplication
+  * safe_div_i64(a, b, result_ptr): Safe 64-bit signed division
+  * check_bounds(index, size): Array bounds checking
+- Return values: 0 for success, error code for overflow/bounds violation
+- Error codes and meanings
+- Python wrapper usage
+- Fallback behavior when native library unavailable
+- Runtime safety mode detection
+- Building the native safety library
+- Platform-specific notes (Windows, Linux, macOS)
+
+## Runtime Safety Configuration
+
+```python
+import uhcr.security.runtime_safety as safety
+```
+
+DOCUMENT:
+- safety.is_native_available(): Check if native library loaded
+- safety.get_safety_mode(): Get current safety mode (native/fallback)
+- safety.require_native(): Fail if native safety unavailable (strict mode)
+- Configuration and environment variables
+- Performance impact of safety checks
+
+================================================================================
+SECTION 4: API REFERENCE - MCP SERVER
+================================================================================
+
+GENERATE DOCUMENTATION FOR:
+
+## MCP Server Implementation
+
+```bash
+uhcr mcp serve --transport stdio
+uhcr mcp serve --transport http --host 127.0.0.1 --port 8080
+```
+
+DOCUMENT:
+- MCP protocol implementation details
+- Supported transports: stdio, HTTP
+- Server lifecycle and initialization
+- Protocol version and compatibility
+- Security considerations
+
+## MCP Tools
+
+DOCUMENT EACH TOOL:
+
+### compile_ir
+- Purpose: Compile and execute UHCR IR
+- Input schema: IR code, backend selection, safety options
+- Output schema: Execution result, telemetry, errors
+- Backend selection behavior
+- Cache interaction
+- Example usage from MCP client
+
+### load_plugin
+- Purpose: Load and initialize UHCR plugin
+- Input schema: Plugin path, manifest, authorization token
+- Output schema: Plugin info, capabilities, errors
+- Security framework and authorization
+- Plugin manifest format
+- Restricted paths and allowlisting
+- Example plugin development
+
+### get_hardware_profile
+- Purpose: Query system hardware capabilities
+- Output schema: CPU features, memory, NUMA, backends
+- Interpretation of hardware flags
+- Backend availability vs execution capability
+
+## MCP Client Integration
+
+DOCUMENT:
+- Connecting to UHCR MCP server
+- Protocol handshake
+- Tool discovery
+- Tool invocation patterns
+- Error handling
+- Example client code (Python, JavaScript)
+
+================================================================================
+SECTION 5: API REFERENCE - CLI COMMANDS
+================================================================================
+
+GENERATE DOCUMENTATION FOR:
+
+```bash
+uhcr --version
+uhcr build [--native] [--target <arch>]
+uhcr test [--suite <name>] [--verbose]
+uhcr benchmark [--matrix-sizes <sizes>] [--backend <backend>]
+uhcr profile [--hardware] [--backends]
+uhcr mcp serve --transport <transport> [options]
+uhcr cache clear
+uhcr cache stats
+```
+
+DOCUMENT EACH COMMAND:
+- Purpose and use cases
+- Required and optional arguments
+- Output format
+- Examples
+- Exit codes
+- Common troubleshooting
+
+================================================================================
+SECTION 6: USER GUIDE - GETTING STARTED
+================================================================================
+
+GENERATE STEP-BY-STEP GUIDE:
+
+1. Installation
+   - Requirements (Python ≥3.10)
+   - Basic installation: pip install uhcr
+   - With optional dependencies: pip install uhcr[blas,dev]
+   - From source installation
+   - Verifying installation
+
+2. First JIT Compilation
+   - Simple function example
+   - Verifying native execution
+   - Understanding compilation messages
+   - Checking cache behavior
+
+3. First Tensor Operation
+   - Creating tensors
+   - Basic arithmetic
+   - Matrix multiplication
+   - Converting to/from NumPy
+
+4. Exploring Hardware Profiles
+   - Running uhcr profile
+   - Understanding backend options
+   - Selecting backends explicitly
+
+5. Next Steps
+   - Reading API documentation
+   - Exploring examples
+   - Running benchmarks
+   - Performance tuning
+
+================================================================================
+SECTION 7: USER GUIDE - BACKEND SELECTION
+================================================================================
+
+GENERATE COMPREHENSIVE GUIDE:
+
+1. Available Backends
+   - CPU baseline (portable x86-64)
+   - CPU_AVX2 (Intel/AMD with AVX2)
+   - CPU_AVX512 (Intel/AMD with AVX-512)
+   - Vulkan (GPU acceleration)
+   - Future: AArch64, RISC-V, CUDA
+
+2. Automatic Backend Selection
+   - How 'auto' mode works
+   - Runtime feature detection
+   - Hardware capability vs OS support
+   - Fallback behavior
+
+3. Explicit Backend Selection
+   - Specifying backend in @uhcr.jit
+   - Per-operation backend override
+   - Testing specific backends
+
+4. Backend Dispatch for Tensor Operations
+   - When UHCR native code is used
+   - When NumPy/BLAS delegation occurs
+   - Threshold policies (64x64 for matmul)
+   - Forcing native-only execution
+
+5. Observing Backend Usage
+   - Telemetry and logging
+   - Per-operation dispatch tracking
+   - Performance comparison between backends
+
+6. Troubleshooting Backend Issues
+   - Backend not available
+   - Feature detection failures
+   - Vulkan device creation errors
+   - Performance regression investigation
+
+================================================================================
+SECTION 8: USER GUIDE - PERFORMANCE TUNING
+================================================================================
+
+GENERATE OPTIMIZATION GUIDE:
+
+1. Understanding Performance Characteristics
+   - Compilation overhead (first call)
+   - Cache warmup
+   - Native execution speed
+   - Backend dispatch costs
+
+2. Compilation Caching
+   - Automatic cache behavior
+   - Cache hit rates
+   - Cache invalidation
+   - Managing cache size
+
+3. Tensor Operations Optimization
+   - Choosing appropriate dtypes
+   - Matrix size considerations
+   - Backend selection for workload
+   - Avoiding unnecessary conversions
+
+4. Backend-Specific Optimization
+   - CPU: vectorization, loop unrolling
+   - AVX2/AVX-512: alignment, data layout
+   - Vulkan: batch sizes, shader compilation
+
+5. Benchmarking Your Code
+   - Using uhcr benchmark
+   - Writing custom benchmarks
+   - Measuring compilation vs execution
+   - Comparing to NumPy/native Python
+
+6. Common Performance Pitfalls
+   - Small matrix overhead
+   - Excessive compilation
+   - Python fallback without detection
+   - Thread oversubscription with BLAS
+
+================================================================================
+SECTION 9: DEVELOPER GUIDE - ARCHITECTURE
+================================================================================
+
+GENERATE ARCHITECTURE DOCUMENTATION:
+
+1. System Overview
+   - Python frontend layer
+   - IR representation and optimization
+   - Backend code generation
+   - Native runtime and safety
+   - Hardware abstraction
+
+2. Component Diagram
+   - Module relationships
+   - Data flow: Python → IR → Native code → Execution
+   - Cache and telemetry integration
+
+3. Python/C++ Boundary
+   - ctypes bindings
+   - ABI stability and versioning
+   - Memory ownership and lifetime
+   - Safety contract
+
+4. IR Design
+   - SSA form
+   - Type system
+   - Operation set
+   - Control flow representation
+   - Extensibility
+
+5. Backend Architecture
+   - Backend interface/contract
+   - Feature detection and dispatch
+   - Code generation strategy
+   - ISA-specific kernels
+
+6. Compilation Pipeline
+   - Frontend: Python → IR
+   - Optimization passes
+   - Backend: IR → machine code
+   - Linking and execution
+
+7. Memory Management
+   - AlignedBuffer allocation
+   - Memory pools
+   - Executable memory (W^X)
+   - Tensor backing storage
+
+8. Security Architecture
+   - W^X memory protection
+   - Safety ABI and overflow checking
+   - MCP plugin authorization
+   - Untrusted code isolation
+
+================================================================================
+SECTION 10: DEVELOPER GUIDE - CONTRIBUTING
+================================================================================
+
+GENERATE CONTRIBUTION GUIDE:
+
+1. Setting Up Development Environment
+   - Cloning repository
+   - Installing development dependencies
+   - Building native components
+   - Running test suite
+
+2. Code Organization
+   - Directory structure
+   - Module responsibilities
+   - Naming conventions
+   - Code style (Black, Ruff)
+
+3. Testing Requirements
+   - Unit tests for new features
+   - Integration tests
+   - Platform-specific tests
+   - Benchmark tests
+
+4. Adding a New Backend
+   - Backend interface implementation
+   - Feature detection
+   - Code generation
+   - Testing and validation
+
+5. Adding IR Operations
+   - IR instruction definition
+   - Type checking rules
+   - Backend code generation for all targets
+   - Safety considerations
+
+6. Improving Performance
+   - Profiling and measurement
+   - Optimization strategy
+   - Benchmarking methodology
+   - Performance regression testing
+
+7. Documentation Standards
+   - Docstring format
+   - API documentation requirements
+   - User guide updates
+   - Example code
+
+8. Pull Request Process
+   - Branching strategy
+   - Commit message format
+   - Code review process
+   - CI requirements
+
+================================================================================
+SECTION 11: REFERENCE - PLATFORM MATRIX
+================================================================================
+
+GENERATE COMPATIBILITY MATRIX:
+
+Operating Systems:
+- Linux: Supported versions, kernels, distributions
+- Windows: Supported versions, build tools
+- macOS: Supported versions, hardened runtime notes
+
+Python Versions:
+- 3.10, 3.11, 3.12, 3.13, 3.14: Tested status for each
+
+CPU Architectures:
+- x86_64: Baseline, AVX2, AVX-512 support status
+- AArch64: Development status
+- RISC-V: Development status
+
+Dependencies:
+- Required: setuptools, wheel for building
+- Optional: NumPy (for BLAS), Vulkan SDK, pytest
+
+Build Requirements:
+- CMake version
+- C++ compiler (GCC, Clang, MSVC versions)
+- Native toolchain per platform
+
+Known Limitations:
+- Platform-specific restrictions
+- Unsupported feature combinations
+- Hardware requirements for specific backends
+
+================================================================================
+SECTION 12: REFERENCE - PERFORMANCE BENCHMARKS
+================================================================================
+
+GENERATE BENCHMARK DOCUMENTATION:
+
+1. Benchmark Environment Specification
+   - Hardware: CPU, memory, GPU
+   - Operating system and kernel
+   - Python version
+   - Dependencies: NumPy version, BLAS provider
+   - UHCR version and build configuration
+
+2. Methodology
+   - Warmup and repetition strategy
+   - Timing methodology (monotonic clock)
+   - Statistical measures (median, IQR)
+   - Compilation vs execution separation
+   - Cache behavior control
+
+3. JIT Compilation Benchmarks
+   - Simple arithmetic functions
+   - Loop-intensive code
+   - Control flow patterns
+   - Cache hit performance
+
+4. Tensor Operation Benchmarks
+   - Element-wise operations (various sizes)
+   - Matrix multiplication (multiple sizes)
+   - Threshold analysis (native vs BLAS)
+   - dtype comparison (f32 vs f64)
+
+5. Backend Comparison
+   - CPU baseline performance
+   - AVX2 speedup over baseline
+   - AVX-512 performance (where available)
+   - Vulkan performance (where tested)
+
+6. Comparison to Alternatives
+   - Native Python performance
+   - NumPy performance
+   - Other JIT compilers (if tested)
+
+7. Performance Characteristics Summary
+   - Best use cases for UHCR
+   - When to use native vs delegated backends
+   - Performance vs portability tradeoffs
+
+8. Raw Benchmark Data
+   - Full measurement tables
+   - Statistical distributions
+   - Reproducibility instructions
+
+IMPORTANT: Clearly label which results use NumPy/BLAS delegation vs native
+UHCR code. Do not claim native UHCR speedup for delegated operations.
+
+================================================================================
+SECTION 13: TROUBLESHOOTING GUIDE
+================================================================================
+
+GENERATE TROUBLESHOOTING DOCUMENTATION:
+
+## Installation Issues
+
+PROBLEM: pip install fails
+SOLUTIONS:
+- Check Python version (≥3.10 required)
+- Update pip, setuptools, wheel
+- Install build dependencies (CMake, C++ compiler)
+- Check detailed error messages
+
+PROBLEM: Native library won't build
+SOLUTIONS:
+- Verify CMake installation
+- Verify C++ compiler availability
+- Check compiler version requirements
+- Platform-specific build notes
+
+## Runtime Issues
+
+PROBLEM: Import uhcr fails
+SOLUTIONS:
+- Verify installation completed successfully
+- Check for conflicting packages
+- Verify Python environment is active
+
+PROBLEM: JIT compilation fails
+SOLUTIONS:
+- Check function uses supported Python features
+- Review compilation error messages
+- Try with safety_checks=False for debugging
+- Verify IR validation passes
+
+PROBLEM: Native safety library unavailable
+SOLUTIONS:
+- Rebuild native components
+- Check library search paths
+- Use Python fallback mode
+- Verify ABI version match
+
+## Performance Issues
+
+PROBLEM: Slower than expected
+SOLUTIONS:
+- Check if native code is actually executing (not fallback)
+- Verify appropriate backend is selected
+- Check compilation caching is working
+- Compare against correct baseline (NumPy, not pure Python)
+- Profile with telemetry enabled
+
+PROBLEM: High first-call latency
+SOLUTIONS:
+- Expected: compilation overhead on first call
+- Use eager=True to compile upfront
+- Pre-warm cache with representative inputs
+- Consider cache persistence
+
+## Backend Issues
+
+PROBLEM: Backend not available
+SOLUTIONS:
+- Check hardware detection: uhcr profile
+- Verify CPU features with lscpu or similar
+- Check OS support for instruction sets
+- Vulkan: verify SDK and drivers installed
+
+PROBLEM: Vulkan device creation fails
+SOLUTIONS:
+- Check Vulkan drivers installed
+- Verify GPU visibility
+- Check permissions for GPU access
+- Review Vulkan SDK version compatibility
+
+## MCP Issues
+
+PROBLEM: MCP server won't start
+SOLUTIONS:
+- Check transport configuration
+- Verify port availability (HTTP)
+- Review server logs
+- Check permissions
+
+PROBLEM: Plugin loading fails
+SOLUTIONS:
+- Verify plugin path authorization
+- Check plugin manifest format
+- Review security framework logs
+- Verify plugin Python compatibility
+
+================================================================================
+SECTION 14: FAQ
+================================================================================
+
+GENERATE FREQUENTLY ASKED QUESTIONS:
+
+Q: What Python versions does UHCR support?
+A: Python ≥3.10. Tested on 3.10, 3.11, 3.12, 3.13, 3.14.
+
+Q: Is NumPy required?
+A: NumPy is optional. UHCR can delegate large matrix operations to NumPy/BLAS
+   for performance, but provides native fallbacks when NumPy is unavailable.
+   Install with: pip install uhcr[blas]
+
+Q: What platforms are supported?
+A: Primary support: Linux x86_64. Windows and macOS support in validation.
+   See platform matrix for details.
+
+Q: How does UHCR compare to Numba/JAX/PyTorch?
+A: UHCR focuses on hardware-aware compilation with explicit backend selection,
+   W^X security, and MCP integration. Each tool has different design goals.
+
+Q: Can I use UHCR for GPU computation?
+A: Vulkan backend provides GPU support (in development). CUDA/ROCm planned.
+
+Q: Does UHCR support multithreading?
+A: Tensor operations may use BLAS parallelism. Native JIT multithreading is
+   planned for future releases.
+
+Q: How do I know if native code is running?
+A: Enable telemetry to see backend selection and dispatch paths. Use
+   native-only mode to force UHCR code paths.
+
+Q: What's the difference between eager and lazy compilation?
+A: eager=True compiles immediately at decoration time. eager=False (lazy)
+   compiles on first function call. Use eager for predictable latency.
+
+Q: How is UHCR licensed?
+A: Apache-2.0. See the LICENSE file for full terms.
+
+Q: Where can I report bugs or request features?
+A: GitHub issues: https://github.com/VishveshJoshi89/UHCR/issues
+
+Q: How stable is the API?
+A: Version 6.0 is a major release. API stability will improve as project matures.
+   Semantic versioning used: breaking changes increment major version.
+
+================================================================================
+SECTION 15: DOCUMENTATION GENERATION INSTRUCTIONS
+================================================================================
+
+TO GENERATE DOCUMENTATION:
+
+1. Use this prompt with documentation generation tools:
+   - Sphinx with autodoc for API reference
+   - MkDocs for user guides
+   - Read the Docs for hosting
+   - GitHub Pages for deployment
+
+2. Extract docstrings from source code:
+   - uhcr.jit decorator and function
+   - uhcr.Tensor class
+   - uhcr.ir module
+   - CLI commands
+   - MCP tools
+
+3. Generate structured documentation:
+   - Follow sections 2-14 of this guide
+   - Include code examples throughout
+   - Add diagrams where helpful (architecture, flow charts)
+   - Cross-reference related sections
+
+4. Include practical examples:
+   - Complete working code samples
+   - Expected output
+   - Common variations
+   - Error handling
+
+5. Add navigation and search:
+   - Table of contents
+   - Index of functions/classes
+   - Full-text search
+   - Cross-links between sections
+
+6. Publish and maintain:
+   - Deploy to docs hosting service
+   - Version documentation with releases
+   - Update for new features
+   - Incorporate user feedback
+
+================================================================================
+DOCUMENTATION QUALITY CHECKLIST
+================================================================================
+
+BEFORE PUBLISHING, VERIFY:
+
+[ ] All public APIs are documented
+[ ] All examples are tested and working
+[ ] All code snippets have correct syntax
+[ ] All links work (internal and external)
+[ ] All commands are tested and accurate
+[ ] Platform-specific notes are correct
+[ ] Performance claims are supported by benchmarks
+[ ] Security notes are accurate and complete
+[ ] Troubleshooting steps are verified
+[ ] FAQ answers are current and accurate
+[ ] Documentation version matches UHCR version
+[ ] License information is consistent
+[ ] Contact information is current
+[ ] Grammar and spelling are correct
+[ ] Navigation is intuitive
+[ ] Search functionality works
+
+================================================================================
+END OF DOCUMENTATION GENERATION GUIDE
+================================================================================
+
+This prompt provides a comprehensive blueprint for generating complete UHCR 6.0
+documentation. Use it as a guide for manual documentation writing or as input
+to automated documentation generation tools.
+
+For questions or updates to this guide, contact the UHCR documentation team.

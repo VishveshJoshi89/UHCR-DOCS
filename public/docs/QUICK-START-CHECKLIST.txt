@@ -1,0 +1,579 @@
+================================================================================
+UHCR 6.0 QUICK START CHECKLIST
+================================================================================
+
+Get up and running with UHCR 6.0 in minutes. Follow this checklist for a smooth
+first experience with the Universal Hardware-Aware Compute Runtime.
+
+================================================================================
+STEP 1: VERIFY REQUIREMENTS
+================================================================================
+
+Before installing, make sure you have:
+
+[✓] Python Installation
+    Version: Python 3.10 or newer (3.14 tested and recommended)
+    Check: python3 --version
+    
+[✓] pip Package Manager
+    Should be included with Python
+    Check: pip3 --version
+    Update: pip3 install --upgrade pip
+
+[✓] Build Tools (for native components)
+    Linux: gcc, g++, cmake
+      Install: sudo apt install build-essential cmake  (Ubuntu/Debian)
+               sudo dnf install gcc-c++ cmake          (Fedora)
+    
+    macOS: Xcode Command Line Tools, cmake
+      Install: xcode-select --install
+               brew install cmake
+    
+    Windows: Visual Studio Build Tools, CMake
+      Download: https://visualstudio.microsoft.com/downloads/
+      CMake: https://cmake.org/download/
+
+[◯] Optional: NumPy (recommended for matrix operations)
+    Install later with: pip install numpy
+    Or use: pip install uhcr[blas]
+
+[◯] Optional: Vulkan SDK (for GPU backend)
+    Download: https://vulkan.lunarg.com/sdk/home
+    Not required for basic UHCR functionality
+
+================================================================================
+STEP 2: INSTALL UHCR
+================================================================================
+
+[✓] Create Virtual Environment (recommended)
+    ```bash
+    python3 -m venv uhcr-env
+    source uhcr-env/bin/activate  # Linux/macOS
+    uhcr-env\Scripts\activate     # Windows
+    ```
+
+[✓] Install UHCR
+    
+    Basic installation (core features):
+    ```bash
+    pip install uhcr
+    ```
+    
+    With NumPy/BLAS support (recommended):
+    ```bash
+    pip install uhcr[blas]
+    ```
+    
+    With all optional dependencies:
+    ```bash
+    pip install uhcr[blas,dev]
+    ```
+    
+    From TestPyPI (for 6.0 candidate testing):
+    ```bash
+    pip install --index-url https://test.pypi.org/simple/ uhcr
+    ```
+
+[✓] Verify Installation
+    ```bash
+    python3 -c "import uhcr; print(uhcr.__version__)"
+    ```
+    Expected output: 6.0.0
+
+[✓] Check CLI
+    ```bash
+    uhcr --version
+    ```
+    Expected output: UHCR 6.0.0
+
+================================================================================
+STEP 3: BUILD NATIVE COMPONENTS
+================================================================================
+
+UHCR includes native C++ components for safety checking and optimal performance.
+
+[✓] Build Native Library
+    ```bash
+    uhcr build --native
+    ```
+    
+    This compiles the Safety ABI C++ library for your platform.
+    
+[✓] Verify Native Safety Library
+    ```python
+    import uhcr.security.runtime_safety as safety
+    print(f"Native safety available: {safety.is_native_available()}")
+    print(f"Safety mode: {safety.get_safety_mode()}")
+    ```
+    
+    Expected: Native safety available: True
+
+NOTE: If native build fails, UHCR will fall back to Python-based safety checks.
+      Core functionality will work, but performance may be reduced.
+
+================================================================================
+STEP 4: CHECK HARDWARE PROFILE
+================================================================================
+
+[✓] Query Hardware Capabilities
+    ```bash
+    uhcr profile --hardware
+    ```
+    
+    This shows:
+    - CPU model and features (SSE, AVX2, AVX-512)
+    - Memory capacity and NUMA topology
+    - Available backends (CPU_AVX2, CPU_AVX512, Vulkan)
+    - Page size and other system info
+
+[✓] List Available Backends
+    ```bash
+    uhcr profile --backends
+    ```
+    
+    Typical output on modern Intel/AMD:
+    - CPU (baseline, always available)
+    - CPU_AVX2 (if CPU supports AVX2)
+    - CPU_AVX512 (if CPU supports AVX-512)
+    - Vulkan (if Vulkan SDK and drivers installed)
+
+IMPORTANT: Backend appearing in profile means it's detected, not necessarily
+           that operations will execute on it. See telemetry for actual usage.
+
+================================================================================
+STEP 5: YOUR FIRST JIT COMPILATION
+================================================================================
+
+[✓] Create a Test File: hello_jit.py
+    ```python
+    import uhcr
+    
+    @uhcr.jit(eager=True)
+    def add_numbers(a: int, b: int) -> int:
+        return a + b
+    
+    # Compile and run
+    result = add_numbers(10, 20)
+    print(f"Result: {result}")
+    print(f"Expected: 30")
+    assert result == 30, "Test failed!"
+    print("✓ JIT compilation successful!")
+    ```
+
+[✓] Run It
+    ```bash
+    python3 hello_jit.py
+    ```
+    
+    Expected output:
+    ```
+    Result: 30
+    Expected: 30
+    ✓ JIT compilation successful!
+    ```
+
+[✓] Understand What Happened
+    - @uhcr.jit decorator marked the function for JIT compilation
+    - eager=True compiled immediately (not on first call)
+    - Function was compiled to native machine code
+    - Result computed by native code, not Python interpreter
+
+================================================================================
+STEP 6: YOUR FIRST TENSOR OPERATION
+================================================================================
+
+[✓] Create a Test File: hello_tensor.py
+    ```python
+    import uhcr
+    
+    # Create tensors
+    a = uhcr.Tensor([[1, 2], [3, 4]], dtype='f32')
+    b = uhcr.Tensor([[5, 6], [7, 8]], dtype='f32')
+    
+    # Element-wise operations
+    c = a.add(b)
+    print(f"Addition result:\n{c.to_numpy()}")
+    
+    d = a.multiply(b)
+    print(f"Multiplication result:\n{d.to_numpy()}")
+    
+    # Matrix multiplication
+    e = a.matmul(b)
+    print(f"Matrix multiplication result:\n{e.to_numpy()}")
+    
+    print("✓ Tensor operations successful!")
+    ```
+
+[✓] Run It
+    ```bash
+    python3 hello_tensor.py
+    ```
+    
+    Expected output:
+    ```
+    Addition result:
+    [[ 6.  8.]
+     [10. 12.]]
+    Multiplication result:
+    [[ 5. 12.]
+     [21. 32.]]
+    Matrix multiplication result:
+    [[19. 22.]
+     [43. 50.]]
+    ✓ Tensor operations successful!
+    ```
+
+[✓] Try Without NumPy
+    If you installed uhcr[blas], temporarily uninstall NumPy to see fallback:
+    ```bash
+    pip uninstall numpy
+    python3 hello_tensor.py
+    ```
+    Should still work, using UHCR native tensor operations.
+
+================================================================================
+STEP 7: EXPLORE BACKEND SELECTION
+================================================================================
+
+[✓] Create a Test File: backend_test.py
+    ```python
+    import uhcr
+    
+    # Automatic backend selection
+    @uhcr.jit(eager=True, backend='auto')
+    def compute_auto(n: int) -> int:
+        result = 0
+        for i in range(n):
+            result = result + i
+        return result
+    
+    # Force specific backend
+    @uhcr.jit(eager=True, backend='cpu_avx2')
+    def compute_avx2(n: int) -> int:
+        result = 0
+        for i in range(n):
+            result = result + i
+        return result
+    
+    # Test both
+    result_auto = compute_auto(1000)
+    result_avx2 = compute_avx2(1000)
+    
+    print(f"Auto backend result: {result_auto}")
+    print(f"AVX2 backend result: {result_avx2}")
+    print(f"Expected: {sum(range(1000))}")
+    
+    assert result_auto == result_avx2 == sum(range(1000))
+    print("✓ Backend selection working!")
+    ```
+
+[✓] Run It
+    ```bash
+    python3 backend_test.py
+    ```
+
+NOTE: If your CPU doesn't support AVX2, the backend='cpu_avx2' version will
+      fail or fall back. Use uhcr profile to check available backends first.
+
+================================================================================
+STEP 8: ENABLE TELEMETRY
+================================================================================
+
+[✓] Create a Test File: telemetry_test.py
+    ```python
+    import uhcr
+    import uhcr.telemetry as telemetry
+    
+    # Enable detailed telemetry
+    telemetry.enable(detailed=True)
+    
+    @uhcr.jit(eager=True)
+    def compute(n: int) -> int:
+        total = 0
+        for i in range(n):
+            total = total + i
+        return total
+    
+    # First call - compilation
+    result1 = compute(1000)
+    
+    # Second call - cache hit
+    result2 = compute(1000)
+    
+    # Get telemetry report
+    report = telemetry.get_report()
+    print("Telemetry Report:")
+    print(f"  Backend selections: {report.get('backend_selections', {})}")
+    print(f"  Cache hits: {report.get('cache_hits', 0)}")
+    print(f"  Cache misses: {report.get('cache_misses', 0)}")
+    print(f"  Compilation time: {report.get('compilation_time_ms', 0):.2f}ms")
+    
+    print("✓ Telemetry working!")
+    ```
+
+[✓] Run It
+    ```bash
+    python3 telemetry_test.py
+    ```
+    
+    Expected: Shows backend selection, cache hits, compilation timing
+
+================================================================================
+STEP 9: RUN INCLUDED TESTS
+================================================================================
+
+[✓] Run Test Suite
+    ```bash
+    uhcr test
+    ```
+    
+    Or using pytest directly:
+    ```bash
+    pytest --verbose
+    ```
+    
+    Expected: 10/10 tests passing
+    
+    Tests include:
+    - Simple JIT compilation
+    - Control flow and loops
+    - IR validation
+    - Native safety checks
+    - W^X memory protection
+    - MCP server functionality
+    - Plugin security
+    - Tensor operations
+    - Backend selection
+    - Cache behavior
+
+[✓] Run Specific Test
+    ```bash
+    pytest tests/test_jit.py -v
+    ```
+
+[✓] Run with Coverage
+    ```bash
+    pytest --cov=uhcr --cov-report=html
+    ```
+
+================================================================================
+STEP 10: RUN A SIMPLE BENCHMARK
+================================================================================
+
+[✓] Create a Test File: simple_benchmark.py
+    ```python
+    import uhcr
+    import time
+    
+    # Pure Python version
+    def python_sum(n):
+        total = 0
+        for i in range(n):
+            total = total + i
+        return total
+    
+    # UHCR JIT version
+    @uhcr.jit(eager=True)
+    def uhcr_sum(n: int) -> int:
+        total = 0
+        for i in range(n):
+            total = total + i
+        return total
+    
+    # Warmup
+    _ = uhcr_sum(100)
+    
+    # Benchmark
+    n = 100000
+    iterations = 100
+    
+    # Time Python
+    start = time.perf_counter()
+    for _ in range(iterations):
+        result_py = python_sum(n)
+    python_time = time.perf_counter() - start
+    
+    # Time UHCR
+    start = time.perf_counter()
+    for _ in range(iterations):
+        result_uhcr = uhcr_sum(n)
+    uhcr_time = time.perf_counter() - start
+    
+    # Report
+    print(f"Python sum: {result_py}")
+    print(f"UHCR sum: {result_uhcr}")
+    print(f"Python time: {python_time*1000:.2f}ms")
+    print(f"UHCR time: {uhcr_time*1000:.2f}ms")
+    print(f"Speedup: {python_time/uhcr_time:.1f}x")
+    ```
+
+[✓] Run It
+    ```bash
+    python3 simple_benchmark.py
+    ```
+    
+    Expected: UHCR version significantly faster than pure Python
+
+[✓] Run Official Benchmarks
+    ```bash
+    uhcr benchmark --matrix-sizes 32,64,128
+    ```
+
+================================================================================
+STEP 11: TRY MCP SERVER (OPTIONAL)
+================================================================================
+
+[✓] Start MCP Server
+    ```bash
+    uhcr mcp serve --transport stdio
+    ```
+    
+    This starts the MCP server listening on stdin/stdout.
+    
+    For HTTP:
+    ```bash
+    uhcr mcp serve --transport http --host 127.0.0.1 --port 8080
+    ```
+
+[✓] Test MCP from Python Client
+    ```python
+    import uhcr.mcp.client as mcp_client
+    
+    # Connect to server
+    client = mcp_client.connect(transport='stdio')
+    
+    # List available tools
+    tools = client.list_tools()
+    print(f"Available tools: {tools}")
+    
+    # Call compile_ir tool
+    result = client.call_tool('compile_ir', {
+        'ir_code': '...',
+        'backend': 'auto'
+    })
+    print(f"Result: {result}")
+    ```
+
+NOTE: MCP server is for integration with AI assistants and automation tools.
+      Not needed for basic UHCR usage.
+
+================================================================================
+STEP 12: EXPLORE DOCUMENTATION
+================================================================================
+
+[✓] Read README
+    Located in installation directory or:
+    https://github.com/VishveshJoshi89/UHCR/blob/main/README.md
+
+[✓] Browse API Documentation
+    Command: uhcr docs
+    Or visit: [documentation URL when published]
+
+[✓] Review Examples
+    Located in: examples/ directory
+    Or: https://github.com/VishveshJoshi89/UHCR/tree/main/examples
+
+[✓] Check CHANGELOG
+    See what's new in 6.0:
+    https://github.com/VishveshJoshi89/UHCR/blob/main/CHANGELOG.md
+
+================================================================================
+TROUBLESHOOTING QUICK FIXES
+================================================================================
+
+PROBLEM: Import uhcr fails
+FIX: Ensure virtual environment is activated, reinstall with pip install uhcr
+
+PROBLEM: Native build fails
+FIX: Install build tools (gcc, cmake), or run without native library (fallback)
+
+PROBLEM: JIT compilation fails
+FIX: Check function uses supported features, review error message, try simpler function
+
+PROBLEM: Tests fail
+FIX: Ensure all dependencies installed, check uhcr profile shows expected backends
+
+PROBLEM: Performance worse than expected
+FIX: Verify native code executing (not fallback), enable telemetry, check backend
+
+PROBLEM: Backend not available
+FIX: Check hardware with lscpu, verify OS support, install missing drivers (Vulkan)
+
+For detailed troubleshooting, see: [TROUBLESHOOTING.md or documentation URL]
+
+================================================================================
+NEXT STEPS
+================================================================================
+
+You're now ready to use UHCR 6.0! Here's what to explore next:
+
+[◯] Read the full API documentation
+[◯] Study the architecture overview
+[◯] Try more complex JIT compilations
+[◯] Experiment with different backends
+[◯] Write your own benchmarks
+[◯] Optimize your code with telemetry
+[◯] Integrate UHCR into your project
+[◯] Contribute to UHCR development
+
+================================================================================
+GETTING HELP
+================================================================================
+
+If you get stuck:
+
+1. Check documentation: [docs URL]
+2. Review examples: github.com/VishveshJoshi89/UHCR/tree/main/examples
+3. Search issues: github.com/VishveshJoshi89/UHCR/issues
+4. Ask questions: [community forum or discussion URL]
+5. Report bugs: github.com/VishveshJoshi89/UHCR/issues/new
+
+Community:
+- GitHub: https://github.com/VishveshJoshi89/UHCR
+- Discussions: [URL if available]
+- Discord/Slack: [URL if available]
+
+================================================================================
+QUICK REFERENCE CARD
+================================================================================
+
+Key Commands:
+  uhcr --version              Show UHCR version
+  uhcr profile --hardware     Show hardware capabilities
+  uhcr profile --backends     Show available backends
+  uhcr build --native         Build native components
+  uhcr test                   Run test suite
+  uhcr benchmark              Run performance benchmarks
+  uhcr cache clear            Clear compilation cache
+  uhcr cache stats            Show cache statistics
+  uhcr mcp serve              Start MCP server
+
+Key Python APIs:
+  @uhcr.jit(eager=True)       JIT compile a function
+  uhcr.Tensor(data, dtype)    Create a tensor
+  tensor.add(other)           Element-wise addition
+  tensor.matmul(other)        Matrix multiplication
+  tensor.to_numpy()           Convert to NumPy array
+
+Key Configuration:
+  backend='auto'              Automatic backend selection
+  backend='cpu_avx2'          Force AVX2 backend
+  safety_checks=True          Enable runtime safety
+  cache=True                  Enable compilation caching
+
+================================================================================
+QUICK START COMPLETE!
+================================================================================
+
+Congratulations! You've successfully set up and tested UHCR 6.0.
+
+You can now:
+✓ Compile Python functions to native code
+✓ Perform tensor operations with automatic backend selection
+✓ Monitor performance with telemetry
+✓ Optimize code for specific hardware
+✓ Build high-performance numerical applications
+
+Happy computing with UHCR 6.0!
+
+================================================================================

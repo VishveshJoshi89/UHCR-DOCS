@@ -2058,6 +2058,34 @@ bool uhcr_check_div(int64_t a, int64_t b, int64_t* result, char* err, size_t err
 
 
 ---
+<!-- page: migration/version-history.md | url: https://vishveshjoshi89.github.io/UHCR-DOCS/migration/version-history/ -->
+
+# UHCR Version History & Improvements
+
+This page summarizes what each major UHCR release improved, from early architecture foundations through UHCR 6.0.
+
+## UHCR 6.0 (Current)
+- **Safety-First IR & Validation**: Added pre-execution IR validation, integer overflow/underflow checks, and memory bounds protection before native code generation.
+- **Multi-ISA Hardware-Aware Runtime**: Unified backend selection and hardware detection across `x86-64`, `AArch64`, `RISC-V`, and `CUDA` accelerators.
+- **TypeScript MCP Integration**: Replaced legacy Python MCP tooling with a fast TypeScript MCP server (`mcp-ts`) and generated AI-agent assets (`llms.txt`, `llms-full.txt`, `mcp-index.json`).
+- **Plugin Architecture**: Formalized kernel plugins, backend plugins, and security policies for sandboxed extensibility.
+- **IDE Deprecation**: Deprecated the UHCR-5 browser IDE as UHCR 6.0 shifts to a cleaner runtime and CLI/MCP workflow.
+
+## UHCR 5.3
+- **JIT Compilation Pipeline**: Introduced the `@jit` decorator and IR builder for compiling Python numerical kernels.
+- **Initial Hardware Abstraction**: Added early CPU/GPU dispatch and basic runtime memory management.
+- **Legacy Browser IDE**: Included the experimental in-browser Python IDE (now on hold/deprecated in 6.0).
+
+## UHCR 1.0 – 4.x
+- **Core Runtime Foundations**: Established tensor abstractions, initial C/Python bindings, and early benchmarking suites.
+- **Container & Deployment Tooling**: Focused on standalone runtime execution and early documentation structure.
+
+---
+
+For upgrade instructions from 5.3 to 6.0, see [Migrating from 5.3](from-5.3.md) and [Breaking Changes](breaking-changes.md).
+
+
+---
 <!-- page: migration/from-5.3.md | url: https://vishveshjoshi89.github.io/UHCR-DOCS/migration/from-5.3/ -->
 
 # Migration Guide: UHCR 5.3 → 6.0
@@ -2318,7 +2346,9 @@ UHCR 6.0 benchmarks measure **actual** compilation and execution times without h
 
 # Benchmark Results
 
-Representative measurements captured on an **Intel Core i7-7600U CPU @ 2.80GHz** (`cpu_avx2` backend, 256-bit YMM vectorization, `aes`, `avx`, `avx2`, `bmi1`, `bmi2`, `fma`, `popcnt`, `sse4_2`).
+> **Coming in Version 6.1:** Official UHCR 6.0 benchmark results across all backends (`x86-64`, `AArch64`, `RISC-V`, and `CUDA`) will be released in **UHCR 6.1**.
+
+The representative measurements below are from earlier baseline testing on an **Intel Core i7-7600U CPU @ 2.80GHz** (`cpu_avx2` backend, 256-bit YMM vectorization, `aes`, `avx`, `avx2`, `bmi1`, `bmi2`, `fma`, `popcnt`, `sse4_2`).
 
 ## CPU Workload Comparison
 

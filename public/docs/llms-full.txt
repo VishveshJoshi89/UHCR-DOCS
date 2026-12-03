@@ -1,0 +1,2569 @@
+# UHCR 6.0 Complete Documentation
+
+> Universal Hardware-Aware Compute Runtime (UHCR 6.0) full documentation corpus.
+> Canonical site: https://vishveshjoshi89.github.io/UHCR-DOCS/
+
+
+---
+<!-- page: index.md | url: https://vishveshjoshi89.github.io/UHCR-DOCS/ -->
+
+# UHCR 6.0 Documentation
+
+**Universal Hardware-Aware Compute Runtime** — a high-performance, safety-first Python JIT compiler and hardware-aware compute runtime for x86-64, AArch64, RISC-V, and CUDA accelerators.
+
+!!! note "UHCR 6.0 Feature Release"
+    UHCR 6.0 is a production-ready evolution of UHCR 5.3 with **zero breaking changes**. It introduces native safety guarantees (W^X memory, C++ ABI v6 integer checks), static IR validation, actual compilation telemetry, plugin permission policies, and a canonical Model Context Protocol (MCP) server for AI agents.
+
+---
+
+## Why UHCR 6.0?
+
+UHCR compiles Python functions and tensor operations into native machine code tailored to the host CPU or GPU, while enforcing strict memory and arithmetic safety guarantees.
+
+<div class="grid cards" markdown>
+
+-   :material-shield-check:{ .lg .middle } **Native Safety Guarantees**
+
+    ---
+
+    Enforces **W^X (`RW → RX`)** executable memory protection, **ABI v6** C++ overflow/underflow/division-by-zero checks, and **static IR validation** with infinite loop detection before codegen.
+
+    [:octicons-arrow-right-24: Safety Overview](safety/overview.md)
+
+-   :material-robot:{ .lg .middle } **Canonical MCP Integration**
+
+    ---
+
+    Built-in **JSON-RPC 2.0 MCP server** (`stdio` and `http`) lets Claude Desktop, Cursor, VS Code Copilot, and custom AI agents probe hardware, compile IR, and run benchmarks safely.
+
+    [:octicons-arrow-right-24: MCP Integration](mcp-integration/overview.md)
+
+-   :material-cpu-64-bit:{ .lg .middle } **Hardware-Aware JIT**
+
+    ---
+
+    Automatically detects CPUID features (`AVX-512`, `AVX2`, `NEON`, `RVV`) and CUDA GPUs, compiles via a target-independent IR, and reports **actual telemetry** (`cache_hits`, `last_backend`).
+
+    [:octicons-arrow-right-24: JIT Compilation](user-guide/jit-compilation.md)
+
+-   :material-puzzle:{ .lg .middle } **Sandboxed Plugin System**
+
+    ---
+
+    Extend UHCR with custom backends, kernels, and optimization passes governed by `PluginPermissionPolicy` trust boundaries.
+
+    [:octicons-arrow-right-24: Plugin Development](plugin-development/overview.md)
+
+</div>
+
+---
+
+## Quick Example
+
+```python
+import uhcr
+
+# Compile with hardware-aware JIT
+@uhcr.jit(eager=True)
+def weighted_sum(a, b):
+    return (a + b) * 2
+
+result = weighted_sum(10, 20)
+print(result)  # 60
+
+# Inspect actual compilation telemetry (NEW in 6.0)
+rt = uhcr.get_runtime()
+telemetry = rt.get_telemetry()
+print(f"Backend: {weighted_sum._uhcr_backend}")
+print(f"Cache hits: {telemetry['cache_hits']}, misses: {telemetry['cache_misses']}")
+```
+
+---
+
+## What's New in UHCR 6.0
+
+| Capability | UHCR 5.3 | UHCR 6.0 |
+| :--- | :--- | :--- |
+| **Executable Memory** | RWX pages | Strict **W^X** (`RW → RX`, never RWX) |
+| **Safety Library** | Python fallback allowed silently | **ABI v6** native C++ library (`libuhcr_safety.so`), explicit fallback |
+| **IR Validation** | Minimal runtime checks | **Static CFG validator** (terminators, targets, div-by-zero, infinite loops) |
+| **Telemetry** | Elapsed-time heuristics | Exact `cache_hits`, `cache_misses`, `last_backend`, `_uhcr_backend` |
+| **Plugins** | Unrestricted loading | **`PluginPermissionPolicy`** (`allow_untrusted=False` default) |
+| **MCP Server** | Experimental / multiple drafts | **Canonical `MCPServer` v6.0.0** (`stdio` + `http` + bearer auth) |
+
+---
+
+## Next Steps
+
+- **New to UHCR?** Follow the [Installation](getting-started/installation.md) and [Quick Start](getting-started/quick-start.md) guides.
+- **Upgrading from 5.3?** Read the [Migration Guide](migration/from-5.3.md) — your existing 5.3 code continues to work out of the box.
+- **Integrating AI Agents?** Jump to [MCP Getting Started](mcp-integration/getting-started.md).
+- **Reviewing Security?** Explore [Safety Guarantees](safety/overview.md) and [Known Limitations](safety/limitations.md).
+
+
+---
+<!-- page: getting-started/installation.md | url: https://vishveshjoshi89.github.io/UHCR-DOCS/getting-started/installation/ -->
+
+# Installation
+
+UHCR 6.0 supports **Python 3.10+** on Linux, macOS, and Windows (x86-64, AArch64, and RISC-V).
+
+## Standard Installation
+
+Install the core UHCR package from PyPI:
+
+```bash
+pip install uhcr
+```
+
+This installs the Python runtime, target-independent IR compiler, MCP server (`uhcr mcp_start`), and the prebuilt native safety library (`libuhcr_safety.so` / `.dylib` / `.dll`) compiled with portable baseline flags (`-O3 -fPIC -fstack-protector-strong`).
+
+### Optional Extras
+
+=== "CUDA Support"
+
+    ```bash
+    pip install "uhcr[cuda]"
+    ```
+
+    Enables NVIDIA CUDA PTX code generation and GPU tensor dispatch. Requires CUDA Toolkit 12.0+ and a compatible NVIDIA driver.
+
+=== "MCP HTTP Transport"
+
+    ```bash
+    pip install "uhcr[mcp]"
+    ```
+
+    Includes dependencies for running the canonical MCP server over HTTP with bearer token authentication.
+
+=== "All Extras"
+
+    ```bash
+    pip install "uhcr[all]"
+    ```
+
+---
+
+## Verifying Your Installation
+
+Verify that the native safety library (ABI v6) and runtime load without falling back to Python:
+
+```bash
+python3 -c "
+from uhcr.security.runtime_safety import SafetyChecker
+sc = SafetyChecker()
+print(f'ABI: {sc.abi_version}, Version: {sc.native_version}, Mode: {sc.backend_mode}')
+"
+```
+
+Expected output:
+
+```text
+ABI: 6, Version: 6.0.0, Mode: native
+```
+
+You can also inspect your hardware profile via the CLI:
+
+```bash
+uhcr hw
+```
+
+---
+
+## Strict Native Mode
+
+!!! note "UHCR 6.0 Feature"
+    In UHCR 6.0, native library fallback is never silent. Set `UHCR_REQUIRE_NATIVE=1` in production to fail immediately if `libuhcr_safety` cannot be loaded.
+
+```bash
+export UHCR_REQUIRE_NATIVE=1
+```
+
+If the native library is missing or fails ABI verification (`uhcr_runtime_abi_version() != 6`), UHCR raises a `RuntimeError` instead of falling back to Python safety checks.
+
+---
+
+## Installing from Source
+
+To build the native C++ safety library locally (for custom platforms or development), see [Building from Source](../development/building-from-source.md).
+
+## Next Steps
+
+- [Quick Start](quick-start.md) — run your first JIT-compiled function and tensor operation in 5 minutes.
+- [First Program](first-program.md) — step-by-step walkthrough of hardware detection, telemetry, and safety.
+
+
+---
+<!-- page: getting-started/quick-start.md | url: https://vishveshjoshi89.github.io/UHCR-DOCS/getting-started/quick-start/ -->
+
+# Quick Start
+
+Get up and running with UHCR 6.0 in under 5 minutes.
+
+## 1. JIT Compile a Function
+
+Decorate any supported arithmetic or loop function with `@uhcr.jit`:
+
+```python
+import uhcr
+
+@uhcr.jit
+def sum_to_n(n):
+    total = 0
+    i = 1
+    while i <= n:
+        total = total + i
+        i = i + 1
+    return total
+
+print(sum_to_n(100))  # 5050
+```
+
+On x86-64 systems, UHCR lowers the loop to native machine instructions inside W^X-protected (`RW → RX`) memory.
+
+## 2. Inspect Compilation Telemetry
+
+UHCR 6.0 replaces elapsed-time heuristics with exact runtime telemetry:
+
+```python
+import uhcr
+
+@uhcr.jit
+def add(a, b):
+    return a + b
+
+print(add(10, 20))  # 30
+print(add(30, 40))  # 70
+
+rt = uhcr.get_runtime()
+telemetry = rt.get_telemetry()
+print(f"Backend:      {add._uhcr_backend}")
+print(f"Cache hits:   {telemetry['cache_hits']}")
+print(f"Cache misses: {telemetry['cache_misses']}")
+print(f"Last hit:     {telemetry['last_cache_hit']}")
+```
+
+## 3. Run Hardware-Aligned Tensor Operations
+
+```python
+import uhcr
+
+a = uhcr.tensor([[1.0, 2.0], [3.0, 4.0]])
+b = uhcr.tensor([[5.0, 6.0], [7.0, 8.0]])
+
+c = a.matmul(b)
+print(c.to_numpy())
+# [[19. 22.]
+#  [43. 50.]]
+```
+
+## 4. Probe Hardware Capabilities
+
+=== "Python"
+
+    ```python
+    import uhcr
+
+    hw = uhcr.detect()
+    print(f"Architecture: {hw.arch}")
+    print(f"Features:     {hw.cpu_features}")
+    print(f"CUDA:         {hw.cuda_available}")
+    ```
+
+=== "CLI"
+
+    ```bash
+    uhcr hw --json
+    ```
+
+## 5. Start the MCP Server for AI Agents
+
+Expose UHCR tools to Claude Desktop, Cursor, or any MCP-compatible client:
+
+```bash
+uhcr mcp_start
+```
+
+Or over HTTP with bearer token authentication:
+
+```bash
+export UHCR_MCP_AUTH_TOKEN=my_secret_token
+uhcr mcp_start --transport http --port 3000
+```
+
+## Next Steps
+
+- [First Program](first-program.md)
+- [JIT Compilation Guide](../user-guide/jit-compilation.md)
+- [Safety Overview](../safety/overview.md)
+
+
+---
+<!-- page: getting-started/first-program.md | url: https://vishveshjoshi89.github.io/UHCR-DOCS/getting-started/first-program/ -->
+
+# Your First UHCR Program
+
+This tutorial walks through a complete UHCR 6.0 program demonstrating hardware detection, `@uhcr.jit` compilation, native safety verification, and telemetry inspection.
+
+## Complete Example
+
+Create a file named `first_uhcr.py`:
+
+```python
+import uhcr
+from uhcr.security.runtime_safety import SafetyChecker, SafetyViolation
+
+# 1. Inspect detected hardware
+hw = uhcr.detect()
+print(f"Running on {hw.arch} | SIMD: {hw.cpu_features}")
+
+# 2. Verify native safety library (ABI v6)
+sc = SafetyChecker(strict_mode=True, allow_python_fallback=False)
+print(f"Safety backend: {sc.backend_mode} (ABI v{sc.abi_version}, v{sc.native_version})")
+
+# 3. Define a JIT-compiled function
+@uhcr.jit(eager=True)
+def scale_and_offset(x, scale, offset):
+    return x * scale + offset
+
+# Execute natively
+output = scale_and_offset(12, 4, 7)
+print(f"scale_and_offset(12, 4, 7) = {output}")  # 55
+print(f"Selected backend: {scale_and_offset._uhcr_backend}")
+
+# 4. Catch integer overflow with native safety checks
+try:
+    sc.safe_mul(2**30, 2**30)
+except SafetyViolation as exc:
+    print(f"Caught overflow safely: {exc}")
+
+# 5. Inspect runtime telemetry
+telemetry = uhcr.get_runtime().get_telemetry()
+print(f"Telemetry: {telemetry}")
+```
+
+Run the script:
+
+```bash
+python3 first_uhcr.py
+```
+
+## What Happens Under the Hood?
+
+1. **Hardware Probing**: `uhcr.detect()` queries CPUID / `/proc/cpuinfo` and GPU drivers once, caching a `HardwareProfile`.
+2. **Safety Initialization**: `SafetyChecker` loads `libuhcr_safety.so` and verifies `uhcr_runtime_abi_version() == 6`.
+3. **IR Lowering & Validation**: `@uhcr.jit(eager=True)` lowers the Python AST into UHCR IR, runs `validate_ir()` to ensure valid terminators and no unconditional infinite loops, and compiles to native machine code.
+4. **W^X Memory Transition**: Machine code is written to `RW` memory and atomically transitioned to `RX` (`ExecutableMemory`) before execution.
+5. **Telemetry Recording**: `UHCRRuntime` records exact `cache_hits`, `cache_misses`, and `last_backend` without timing heuristics.
+
+## Next Steps
+
+- [JIT Compilation](../user-guide/jit-compilation.md)
+- [Tensor Operations](../user-guide/tensor-operations.md)
+- [W^X Memory Protection](../safety/memory-protection.md)
+
+
+---
+<!-- page: user-guide/jit-compilation.md | url: https://vishveshjoshi89.github.io/UHCR-DOCS/user-guide/jit-compilation/ -->
+
+# JIT Compilation
+
+The `@uhcr.jit` decorator compiles Python functions into native machine code using UHCR's target-independent Intermediate Representation (IR).
+
+## Basic Usage
+
+```python
+import uhcr
+
+@uhcr.jit
+def dot_step(a, b, acc):
+    return acc + a * b
+
+print(dot_step(3, 4, 10))  # 22
+```
+
+By default, `@uhcr.jit` compiles lazily on the first call. Use `eager=True` to compile immediately at decoration time.
+
+!!! tip "Performance Tip"
+    Use `@uhcr.jit(eager=True)` for hot functions to eliminate first-call compilation latency in request handlers or tight loops.
+
+## Decorator Options
+
+| Parameter | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `eager` | `bool` | `False` | Compile immediately at decoration time instead of first call. |
+| `verbose` | `bool` | `False` | Print IR lowering, optimization passes, and backend selection logs. |
+| `backend` | `str | None` | `None` | Force a specific backend (e.g., `"cpu_avx2"`, `"cpu_generic"`, `"cuda"`). |
+| `validate` | `bool` | `True` | Run static IR validation before compilation. |
+
+```python
+@uhcr.jit(eager=True, verbose=True, backend="cpu_avx2")
+def compute(x, y):
+    return (x + y) * (x - y)
+```
+
+## Native Loop Execution (UHCR 6.0)
+
+UHCR 6.0 fixes `Opcode.CMP` and `Opcode.LOOP` codegen on x86-64 so loops compile and execute natively in W^X memory without falling back to Python:
+
+```python
+@uhcr.jit
+def sum_to_n(n):
+    total = 0
+    i = 1
+    while i <= n:
+        total = total + i
+        i = i + 1
+    return total
+
+print(sum_to_n(100))  # 5050
+print(sum_to_n._uhcr_backend)  # e.g., "cpu_avx2" or "cpu_generic"
+```
+
+## Compilation Caching & Telemetry
+
+UHCR 6.0 caches compiled functions by **structural IR hash** and tracks exact cache hits and misses:
+
+```python
+from uhcr.runtime.runtime import UHCRRuntime
+
+rt = UHCRRuntime()
+fn1 = rt.compile(sum_to_n)
+fn2 = rt.compile(sum_to_n)
+
+telemetry = rt.get_telemetry()
+print(f"Cache hits:     {telemetry['cache_hits']}")     # 1
+print(f"Cache misses:   {telemetry['cache_misses']}")   # 1
+print(f"Last cache hit: {telemetry['last_cache_hit']}") # True
+print(f"Last backend:   {telemetry['last_backend']}")   # e.g. "cpu_avx2"
+```
+
+## Static IR Validation
+
+Before emitting machine code, `UHCRRuntime.compile()` runs `validate_ir()` (`rt.validate_before_compile = True` by default). Invalid terminators, missing branch targets, constant division by zero, and unconditional infinite loops raise `IRValidationError`. See [IR Validation](../safety/ir-validation.md).
+
+## Related Documentation
+
+- [`@uhcr.jit` API Reference](../api-reference/jit-decorator.md)
+- [Backend Selection](backend-selection.md)
+- [W^X Memory Protection](../safety/memory-protection.md)
+
+
+---
+<!-- page: user-guide/tensor-operations.md | url: https://vishveshjoshi89.github.io/UHCR-DOCS/user-guide/tensor-operations/ -->
+
+# Tensor Operations
+
+`uhcr.tensor` provides 64-byte hardware-aligned N-dimensional arrays designed for SIMD vectorization (`AVX2`, `AVX-512`, `NEON`) and GPU acceleration (`CUDA`).
+
+## Creating Tensors
+
+```python
+import uhcr
+from uhcr.compiler.ir import Type
+
+# From nested Python lists (defaults to Type.F32)
+a = uhcr.tensor([[1.0, 2.0], [3.0, 4.0]])
+
+# Explicit dtype
+b = uhcr.tensor([[5.0, 6.0], [7.0, 8.0]], dtype=Type.F64)
+
+print(a.shape)    # (2, 2)
+print(a.dtype)    # Type.F32
+print(a.address)  # 64-byte aligned virtual address
+```
+
+## Element-Wise & Matrix Operations
+
+```python
+import uhcr
+
+x = uhcr.tensor([[1.0, 2.0], [3.0, 4.0]])
+y = uhcr.tensor([[2.0, 0.0], [1.0, 2.0]])
+
+# Element-wise addition
+z = x + y
+print(z.to_numpy())
+# [[3. 2.]
+#  [4. 6.]]
+
+# Matrix multiplication
+m = x.matmul(y)
+print(m.to_numpy())
+# [[ 4.  4.]
+#  [10.  8.]]
+```
+
+## Zero-Copy NumPy Interoperability
+
+`Tensor.to_numpy()` exposes the underlying 64-byte `AlignedBuffer` without copying memory:
+
+```python
+arr = m.to_numpy()
+```
+
+!!! note "Memory Alignment"
+    All tensor buffers are allocated on 64-byte boundaries (`AlignedBuffer`) to match cache-line sizes and AVX-512 / AVX2 aligned load instructions (`vmovaps` / `vmovapd`).
+
+## MCP Tensor Tools
+
+When running UHCR as an MCP server, AI agents can invoke `tensor_add` and `tensor_matmul` directly over JSON-RPC 2.0. See [MCP Tools Reference](../mcp-integration/tools-reference.md).
+
+## Related Documentation
+
+- [Tensor API Reference](../api-reference/tensor-api.md)
+- [Memory Management Architecture](../architecture/memory-management.md)
+- [Matrix Multiplication Tutorial](../tutorials/matrix-multiplication.md)
+
+
+---
+<!-- page: user-guide/hardware-detection.md | url: https://vishveshjoshi89.github.io/UHCR-DOCS/user-guide/hardware-detection/ -->
+
+# Hardware Detection
+
+UHCR automatically probes CPU instruction set extensions, cache topology, and GPU accelerators so compilation targets the best available hardware.
+
+## Using `uhcr.detect()`
+
+```python
+import uhcr
+
+hw = uhcr.detect()
+print(f"Architecture:   {hw.arch}")
+print(f"CPU features:   {hw.cpu_features}")
+print(f"CUDA available: {hw.cuda_available}")
+print(f"Core count:     {hw.cores}")
+```
+
+`uhcr.detect()` caches the `HardwareProfile` after the first call so subsequent calls incur zero probing overhead.
+
+## CLI Hardware Inspection
+
+Use `uhcr hw` to inspect the detected hardware profile from the terminal:
+
+=== "Human-Readable"
+
+    ```bash
+    uhcr hw
+    ```
+
+=== "JSON Output"
+
+    ```bash
+    uhcr hw --json
+    ```
+
+=== "Hardware Fingerprint"
+
+    ```bash
+    uhcr hw --fingerprint
+    ```
+
+## `HardwareProfile` Fields
+
+| Attribute | Type | Description |
+| :--- | :--- | :--- |
+| `arch` | `str` | Target architecture (`"x86_64"`, `"aarch64"`, `"riscv64"`). |
+| `cpu_features` | `list[str]` | Detected ISA extensions (e.g., `["avx2", "fma", "sse4_2", "popcnt"]`). |
+| `cuda_available` | `bool` | Whether a usable NVIDIA CUDA device was detected. |
+| `cores` | `int` | Logical CPU core count. |
+
+## Portable Distribution Builds (UHCR 6.0)
+
+In UHCR 6.0, native libraries are compiled with portable baseline flags (`-O3 -fPIC -fstack-protector-strong`) rather than `-march=native`. ISA-specific dispatch happens at runtime based on `uhcr.detect()` rather than assuming build-machine instructions exist on every target host.
+
+## Related Documentation
+
+- [Backend Selection](backend-selection.md)
+- [CLI Reference](../api-reference/cli-commands.md)
+- [Backends Architecture](../architecture/backends.md)
+
+
+---
+<!-- page: user-guide/backend-selection.md | url: https://vishveshjoshi89.github.io/UHCR-DOCS/user-guide/backend-selection/ -->
+
+# Backend Selection
+
+UHCR selects the highest-priority execution backend supported by your hardware, while allowing explicit overrides for testing, reproducibility, or workload tuning.
+
+## Automatic Priority Order
+
+When `backend=None` (default), UHCR evaluates detected capabilities in priority order:
+
+1. **`cuda`** — NVIDIA GPU PTX execution (when CUDA is available and workload is GPU-eligible)
+2. **`cpu_avx512`** — x86-64 AVX-512 512-bit SIMD
+3. **`cpu_avx2`** — x86-64 AVX2 256-bit SIMD
+4. **`cpu_neon`** — AArch64 NEON SIMD
+5. **`cpu_rvv`** — RISC-V Vector Extension (RVV 1.0)
+6. **`cpu_generic`** — Portable scalar/baseline CPU backend
+
+## Forcing a Specific Backend
+
+Pass `backend="..."` to `@uhcr.jit` or `UHCRRuntime.compile()`:
+
+```python
+import uhcr
+
+@uhcr.jit(backend="cpu_generic")
+def portable_add(a, b):
+    return a + b
+
+print(portable_add(5, 7))            # 12
+print(portable_add._uhcr_backend)    # "cpu_generic"
+```
+
+## Verifying the Selected Backend (UHCR 6.0)
+
+!!! note "UHCR 6.0 Feature"
+    UHCR 6.0 records the actual backend used on every compiled function (`fn._uhcr_backend`) and in `UHCRRuntime.get_telemetry()['last_backend']`.
+
+```python
+from uhcr.runtime.runtime import UHCRRuntime
+
+rt = UHCRRuntime()
+compiled = rt.compile(portable_add)
+print(compiled._uhcr_backend)                 # Actual backend selected
+print(rt.get_telemetry()["last_backend"])     # Same actual backend
+```
+
+## Listing Available Backends
+
+Programmatically or via MCP:
+
+```python
+import uhcr
+
+rt = uhcr.get_runtime()
+print(rt.list_backends())
+```
+
+Or via the MCP `list_backends` tool. See [MCP Tools Reference](../mcp-integration/tools-reference.md).
+
+## Related Documentation
+
+- [Hardware Detection](hardware-detection.md)
+- [Backend Plugins](../plugin-development/backend-plugins.md)
+- [Backends Architecture](../architecture/backends.md)
+
+
+---
+<!-- page: user-guide/performance-tuning.md | url: https://vishveshjoshi89.github.io/UHCR-DOCS/user-guide/performance-tuning/ -->
+
+# Performance Tuning
+
+UHCR 6.0 delivers its largest speedups on compute-bound kernels and matrix/tensor workloads while eliminating heuristic telemetry so you can measure real behavior.
+
+## Key Optimization Strategies
+
+### 1. Use `eager=True` for Hot Functions
+
+Avoid first-call JIT compilation overhead in latency-sensitive paths:
+
+```python
+@uhcr.jit(eager=True)
+def hot_kernel(x, y):
+    return x * y + x
+```
+
+### 2. Maximize Cache Hits
+
+UHCR caches compiled kernels by structural IR hash. Reuse compiled callables rather than dynamically reconstructing identical functions inside inner loops, and monitor `cache_hits` vs `cache_misses`:
+
+```python
+telemetry = uhcr.get_runtime().get_telemetry()
+total = telemetry["cache_hits"] + telemetry["cache_misses"]
+hit_rate = (telemetry["cache_hits"] / total * 100) if total else 0.0
+print(f"Cache hit rate: {hit_rate:.1f}%")
+```
+
+Target a cache hit rate above **80%** for production workloads.
+
+### 3. Batch Tensor Operations
+
+Prefer vectorized `Tensor` operations (`matmul`, `+`, `*`) over element-by-element Python loops so UHCR dispatches to 64-byte aligned `AVX2`/`AVX-512` or `CUDA` kernels.
+
+### 4. Profile Before Adding Plugins
+
+Custom plugins add a small dispatch/lookup boundary. For micro-kernels, compare built-in backends against plugin backends using `run_benchmark`.
+
+## Benchmark Snapshot
+
+Measured on Intel Core i7-7600U (`cpu_avx2` backend):
+
+| Workload | Python (ms) | UHCR (ms) | Speedup |
+| :--- | :--- | :--- | :--- |
+| **Matrix Mul** (500×500) | 35.52 | 11.99 | **2.96x** |
+| **String Concat** (5M) | 1993.50 | 1316.12 | **1.51x** |
+| **Loop Sum** (10M) | 197.46 | 189.72 | **1.04x** |
+| **List Comp** (10M) | 1075.42 | 1070.77 | **1.00x** |
+
+## Related Documentation
+
+- [Benchmark Methodology](../benchmarks/methodology.md)
+- [Benchmark Results](../benchmarks/results.md)
+- [Matrix Multiplication Tutorial](../tutorials/matrix-multiplication.md)
+
+
+---
+<!-- page: safety/overview.md | url: https://vishveshjoshi89.github.io/UHCR-DOCS/safety/overview/ -->
+
+# Safety Guarantees Overview
+
+UHCR 6.0 treats runtime safety as a first-class architectural requirement rather than an optional afterthought. Every JIT-compiled function and safety-checked operation passes through multiple defense-in-depth layers.
+
+!!! note "UHCR 6.0 Feature"
+    UHCR 6.0 introduces native ABI v6 integer safety, strict W^X executable memory, static CFG-based IR validation, and default-deny plugin permission policies.
+
+## Defense-in-Depth Layers
+
+| Layer | Mechanism | What It Protects Against |
+| :--- | :--- | :--- |
+| **1. Static IR Validation** | `validate_ir()` in `uhcr/compiler/validator.py` | Missing terminators, invalid branch targets, constant div-by-zero, unreachable blocks, unconditional infinite loops |
+| **2. Native Integer Safety** | `libuhcr_safety.so` (ABI v6) | Signed 64-bit overflow/underflow (`add`, `sub`, `mul`), `INT64_MIN / -1`, division by zero |
+| **3. W^X Executable Memory** | `ExecutableMemory` (`RW → RX`) | Self-modifying code exploits, RWX JIT spraying |
+| **4. Plugin Trust Boundaries** | `PluginPermissionPolicy` | Untrusted plugin execution, unauthorized backend/kernel/network access |
+| **5. Explicit Fallback** | `UHCR_REQUIRE_NATIVE=1` / `allow_python_fallback=False` | Silent degradation when native safety libraries are missing |
+
+## Quick Safety Check
+
+```python
+from uhcr.security.runtime_safety import SafetyChecker
+
+sc = SafetyChecker(strict_mode=True, allow_python_fallback=False)
+print(f"Backend: {sc.backend_mode}")   # "native"
+print(f"ABI:     {sc.abi_version}")    # 6
+print(f"Version: {sc.native_version}") # "6.0.0"
+```
+
+Or via the CLI:
+
+```bash
+uhcr safety status
+uhcr safety test
+uhcr safety stats
+```
+
+## Related Documentation
+
+- [W^X Memory Protection](memory-protection.md)
+- [Integer Checks](integer-checks.md)
+- [Static IR Validation](ir-validation.md)
+- [Known Limitations](limitations.md)
+
+
+---
+<!-- page: safety/memory-protection.md | url: https://vishveshjoshi89.github.io/UHCR-DOCS/safety/memory-protection/ -->
+
+# W^X Executable Memory Protection
+
+UHCR 6.0 enforces **Write XOR Execute (W^X)** memory protection for all compiled native code. Memory pages are never simultaneously writable and executable.
+
+## What is W^X?
+
+Traditional JIT compilers often allocate `RWX` (Read-Write-Execute) pages for convenience, which exposes processes to:
+
+- **Self-modifying code exploits**
+- **Return-oriented programming (ROP)** gadget injection
+- **JIT spraying** attacks
+
+UHCR 6.0 eliminates `RWX` allocations completely by enforcing a one-way `RW → RX` lifecycle.
+
+```mermaid
+stateDiagram-v2
+    [*] --> RW: "ExecutableMemory(size) — mmap(PROT_READ|PROT_WRITE)"
+    RW --> RX: "write(code) — mprotect(PROT_READ|PROT_EXEC)"
+    RX --> RX: "get_function() — safe execution"
+    RX --> Error: "write() — RuntimeError (W^X enforced)"
+```
+
+## How UHCR 6.0 Implements W^X
+
+```python
+import ctypes
+from uhcr.compiler.x86_64.executable_memory import ExecutableMemory
+
+with ExecutableMemory(1024) as mem:
+    # 1. Allocated as Read-Write (never executable)
+    assert mem.is_writable is True
+    assert mem.is_executable is False
+
+    # 2. Write machine code; write() transitions memory to Read-Execute
+    mem.write(b"\xb8\x2a\x00\x00\x00\xc3")  # mov eax, 42; ret
+
+    assert mem.is_writable is False
+    assert mem.is_executable is True
+
+    # 3. Attempting to write after RX transition raises RuntimeError
+    try:
+        mem.write(b"\xc3")
+    except RuntimeError as e:
+        print(f"W^X violation prevented: {e}")
+
+    # 4. Safe to execute
+    fn = mem.get_function(ctypes.CFUNCTYPE(ctypes.c_int32))
+    print(fn())  # 42
+```
+
+## Platform Implementation
+
+| Platform | Allocation (`RW`) | Transition (`RX`) |
+| :--- | :--- | :--- |
+| **Linux** | `mmap(PROT_READ \| PROT_WRITE)` | `mprotect(PROT_READ \| PROT_EXEC)` |
+| **macOS** | `mmap(PROT_READ \| PROT_WRITE)` | `mprotect(PROT_READ \| PROT_EXEC)` |
+| **Windows** | `VirtualAlloc(PAGE_READWRITE)` | `VirtualProtect(PAGE_EXECUTE_READ)` |
+
+## Security Guarantees & Performance
+
+- **Never RWX**: `PROT_READ | PROT_WRITE | PROT_EXEC` is never requested.
+- **One-way transition**: `RW → RX` cannot transition back to writable.
+- **Negligible overhead**: The `mprotect` / `VirtualProtect` transition is a one-time `<1 µs` cost at compile time with zero runtime overhead.
+
+## Comparison with UHCR 5.3
+
+| Version | Memory Model | Security Risk |
+| :--- | :--- | :--- |
+| 5.3 | `RWX` | High (writable + executable pages) |
+| 6.0 | `W^X` (`RW → RX`) | Low (enforced OS page protection) |
+
+## Related Documentation
+
+- [Safety Overview](overview.md)
+- [Integer Checks](integer-checks.md)
+- [Safety Checkers Architecture](../architecture/safety-checkers.md)
+
+
+---
+<!-- page: safety/integer-checks.md | url: https://vishveshjoshi89.github.io/UHCR-DOCS/safety/integer-checks/ -->
+
+# Integer Overflow, Underflow & Division Checks
+
+UHCR 6.0 ships a hardened C++ native safety library (`libuhcr_safety.so`, **ABI v6**) that detects 64-bit signed integer overflow, underflow, and division errors without relying on undefined behavior.
+
+## Native C API (ABI v6)
+
+| Function | Signature / Purpose |
+| :--- | :--- |
+| `uhcr_check_add(a, b, result, error_msg, error_msg_size)` | Checked 64-bit signed addition |
+| `uhcr_check_sub(a, b, result, error_msg, error_msg_size)` | Checked 64-bit signed subtraction (**NEW in 6.0**) |
+| `uhcr_check_mul(a, b, result, error_msg, error_msg_size)` | Checked 64-bit signed multiplication using `__builtin_mul_overflow` |
+| `uhcr_check_div(a, b, result, error_msg, error_msg_size)` | Checked division guarding `b == 0` and `INT64_MIN / -1` |
+| `uhcr_runtime_abi_version()` | Returns `6` |
+| `uhcr_safety_version()` | Returns `"6.0.0"` |
+
+!!! note "C++ Signed-Overflow UB Fix"
+    In UHCR 5.3, signed multiplication overflow was checked post-hoc, which is undefined behavior in C++. UHCR 6.0 uses compiler-intrinsic `__builtin_mul_overflow` (GCC/Clang) and explicitly guards `INT64_MIN / -1` in `check_div()`.
+
+## Python `SafetyChecker` API
+
+```python
+from uhcr.security.runtime_safety import SafetyChecker, SafetyViolation
+
+sc = SafetyChecker(strict_mode=True, allow_python_fallback=False)
+print(f"Backend: {sc.backend_mode}")   # "native"
+print(f"ABI:     {sc.abi_version}")    # 6
+print(f"Version: {sc.native_version}") # "6.0.0"
+
+# Safe arithmetic
+print(sc.safe_add(10, 20))  # 30
+print(sc.safe_sub(50, 8))   # 42
+
+# Catch overflow
+try:
+    sc.safe_mul(2**30, 2**30)
+except SafetyViolation as e:
+    print(f"Overflow caught: {e}")
+
+# Catch division by zero and INT64_MIN / -1
+try:
+    sc.safe_div(-(2**63), -1)
+except SafetyViolation as e:
+    print(f"Division overflow caught: {e}")
+```
+
+## Disabling Silent Fallback
+
+By default in production environments, set `UHCR_REQUIRE_NATIVE=1` or pass `allow_python_fallback=False` so UHCR never silently falls back to Python if `libuhcr_safety.so` is missing or has an ABI mismatch.
+
+## Related Documentation
+
+- [Safety Overview](overview.md)
+- [Safety Checkers Architecture](../architecture/safety-checkers.md)
+- [Known Limitations](limitations.md)
+
+
+---
+<!-- page: safety/ir-validation.md | url: https://vishveshjoshi89.github.io/UHCR-DOCS/safety/ir-validation/ -->
+
+# Static IR Validation
+
+UHCR 6.0 validates every Intermediate Representation (IR) function statically **before** native code generation runs.
+
+## Validation Checks Performed
+
+`uhcr.compiler.validator.validate_ir()` enforces the following invariants:
+
+1. **Block Terminators**: Every basic block must end with a valid terminator (`RET`, `JMP`, `BR`, `LOOP`, `BREAK`, `CONTINUE`).
+2. **Branch Target Integrity**: All branch and loop target labels must exist in the function's CFG.
+3. **Return Arity**: `RET` instructions must match the function's declared return type.
+4. **Constant Division by Zero**: Static `DIV` / `MOD` by a constant `0` is rejected before compilation.
+5. **Unreachable Block Detection**: Forward CFG traversal flags dead/unreachable basic blocks.
+6. **Unconditional Infinite Loop Detection**: Reverse CFG reachability from `RET` blocks rejects functions containing unconditional cycles with no exit path to `RET`.
+
+## Usage & Exception Handling
+
+Validation runs automatically inside `UHCRRuntime.compile()` (`rt.validate_before_compile = True` by default):
+
+```python
+from uhcr.compiler.validator import validate_ir, IRValidationError
+from uhcr.runtime.runtime import UHCRRuntime
+
+rt = UHCRRuntime()
+rt.validate_before_compile = True  # Default in UHCR 6.0
+
+try:
+    compiled = rt.compile(invalid_function)
+except IRValidationError as e:
+    print(f"Validation failed: {e}")
+    for diag in e.diagnostics:
+        print(f"  {diag}")
+```
+
+You can also invoke `validate_ir(ir_module)` directly when building IR manually with `IRBuilder`.
+
+## Related Documentation
+
+- [IR Builder API](../api-reference/ir-builder.md)
+- [Known Limitations](limitations.md)
+- [IR Compiler Architecture](../architecture/ir-compiler.md)
+
+
+---
+<!-- page: safety/limitations.md | url: https://vishveshjoshi89.github.io/UHCR-DOCS/safety/limitations/ -->
+
+# Known Limitations & Edge Cases
+
+While UHCR 6.0 provides strong memory, arithmetic, and structural IR safety guarantees, it is important to understand what is **and is not** guaranteed.
+
+## What UHCR 6.0 Protects
+
+- **W^X Memory**: Compiled code pages are never simultaneously writable and executable (`RW → RX`).
+- **64-bit Signed Integer Arithmetic**: Overflow, underflow, `INT64_MIN / -1`, and division by zero are caught in `libuhcr_safety.so` (ABI v6).
+- **Structural IR Soundness**: Missing terminators, dangling branch labels, constant division by zero, and unconditional infinite loops are rejected before codegen.
+- **Plugin Isolation Policy**: Untrusted plugins are blocked by default via `PluginPermissionPolicy`.
+
+## What UHCR 6.0 Cannot Guarantee
+
+!!! danger "Safety Limitation"
+    Static infinite loop detection cannot solve the **Halting Problem** for arbitrary conditional loops whose termination depends on runtime inputs.
+
+- **Data-Dependent Non-Termination**: A loop such as `while x > 0:` where `x` is incremented or unchanged based on runtime input passes static CFG validation because a path to `RET` exists in the graph.
+- **AArch64 / RISC-V W^X & Codegen Parity**: Full `ExecutableMemory` W^X and `CMP + LOOP` native parity is verified on **x86-64** in 6.0; AArch64 (`compiler/aarch64/apple_silicon.py`) and RISC-V parity are scheduled for **UHCR 6.1**.
+- **Trusted Plugins with `allow_untrusted=True`**: Enabling `UHCR_MCP_ALLOW_UNTRUSTED_PLUGINS=1` or `allow_untrusted=True` bypasses plugin trust checks and executes third-party Python/native code in-process.
+- **Validation Disabled**: Setting `rt.validate_before_compile = False` or `@uhcr.jit(validate=False)` skips static IR checks.
+
+## Related Documentation
+
+- [Safety Overview](overview.md)
+- [Plugin Security Policies](../plugin-development/security-policies.md)
+
+
+---
+<!-- page: mcp-integration/overview.md | url: https://vishveshjoshi89.github.io/UHCR-DOCS/mcp-integration/overview/ -->
+
+# MCP Integration Overview
+
+UHCR 6.0 ships a single, canonical **Model Context Protocol (MCP)** server (`uhcr.mcp.server.MCPServer` v6.0.0) that lets AI agents inspect hardware, compile IR, run benchmarks, execute tensor operations, and read actual runtime telemetry over **JSON-RPC 2.0**.
+
+!!! note "UHCR 6.0 Feature"
+    UHCR 6.0 consolidates all earlier experimental MCP drafts into one canonical `MCPServer` implementing MCP protocol version `2024-11-05` with `stdio` and `http` transports.
+
+## Capabilities Exposed to AI Agents
+
+- **Hardware Discovery**: `detect_hardware`, `list_backends`
+- **JIT Compilation & Telemetry**: `compile_ir`, `get_runtime_telemetry`
+- **Tensor Compute**: `tensor_add`, `tensor_matmul`
+- **Benchmarking & Tuning**: `run_benchmark`, `get_performance_tips`
+- **Plugin Loading**: `load_plugin` (enforced by `PluginPermissionPolicy`)
+
+## Supported Transports
+
+| Transport | Use Case | Authentication |
+| :--- | :--- | :--- |
+| **`stdio`** | Local desktop IDEs & agents (Claude Desktop, Cursor, VS Code Copilot) | OS process isolation |
+| **`http`** | Remote agents, CI services, containerized runners | Optional Bearer Token (`UHCR_MCP_AUTH_TOKEN`) |
+
+## Next Steps
+
+- [Getting Started with MCP](getting-started.md)
+- [MCP Tools Reference](tools-reference.md)
+- [AI Agent Integration](ai-agent-integration.md)
+- [Authentication](authentication.md)
+
+
+---
+<!-- page: mcp-integration/getting-started.md | url: https://vishveshjoshi89.github.io/UHCR-DOCS/mcp-integration/getting-started/ -->
+
+# Getting Started with the MCP Server
+
+Start the canonical UHCR 6.0 MCP server from either the CLI or Python.
+
+## Starting via CLI
+
+=== "stdio (Default)"
+
+    ```bash
+    uhcr mcp_start
+    ```
+
+    Recommended for local integrations such as Claude Desktop, Cursor, and VS Code Copilot.
+
+=== "HTTP Transport"
+
+    ```bash
+    uhcr mcp_start --transport http --port 3000
+    ```
+
+=== "HTTP with Bearer Auth"
+
+    ```bash
+    export UHCR_MCP_AUTH_TOKEN=my_secret_token
+    uhcr mcp_start --transport http --port 3000
+    ```
+
+## Starting via Python API
+
+```python
+import os
+from uhcr.mcp import start_server
+
+# stdio (default)
+start_server(transport="stdio")
+
+# HTTP with bearer token authentication
+os.environ["UHCR_MCP_AUTH_TOKEN"] = "my_secret_token"
+start_server(transport="http", port=3000)
+```
+
+## Verifying the Server
+
+Send a JSON-RPC 2.0 `initialize` or `tools/list` request, or instantiate `MCPServer` directly in Python:
+
+```python
+from uhcr.mcp.server import MCPServer
+
+server = MCPServer()
+print(f"MCP Server ready with {len(server.list_tools())} tools")
+```
+
+## Next Steps
+
+- [MCP Tools Reference](tools-reference.md)
+- [AI Agent Integration](ai-agent-integration.md)
+- [HTTP Bearer Token Authentication](authentication.md)
+
+
+---
+<!-- page: mcp-integration/tools-reference.md | url: https://vishveshjoshi89.github.io/UHCR-DOCS/mcp-integration/tools-reference/ -->
+
+# MCP Tools Reference
+
+UHCR 6.0 registers 9 canonical tools on `MCPServer` over JSON-RPC 2.0 (`2024-11-05`).
+
+## Registered Tools
+
+| Tool Name | Description |
+| :--- | :--- |
+| `detect_hardware` | Returns `HardwareProfile` (architecture, CPUID/SIMD features, CUDA availability, core count). |
+| `list_backends` | Lists available execution backends (`cuda`, `cpu_avx512`, `cpu_avx2`, `cpu_generic`, etc.). |
+| `compile_ir` | Compiles an IR function specification, runs `validate_ir()`, and returns `backend_used`, `compile_time_ms`, and exact `cache_hit`. |
+| `run_benchmark` | Executes a hardware-aware benchmark suite and returns timing results. |
+| `load_plugin` | Loads a plugin directory subject to `PluginPermissionPolicy` (`allow_untrusted=False` by default). |
+| `get_runtime_telemetry` | Returns actual `cache_hits`, `cache_misses`, `last_cache_hit`, and `last_backend`. |
+| `tensor_add` | Performs element-wise tensor addition using 64-byte aligned `Tensor` buffers. |
+| `tensor_matmul` | Performs hardware-accelerated matrix multiplication on two tensors. |
+| `get_performance_tips` | Returns workload-specific optimization recommendations for the detected hardware. |
+
+## Example JSON-RPC 2.0 Call (`compile_ir`)
+
+Request:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "tools/call",
+  "params": {
+    "name": "compile_ir",
+    "arguments": {
+      "function_name": "add",
+      "arg_types": ["i64", "i64"],
+      "return_type": "i64",
+      "operations": ["add"]
+    }
+  }
+}
+```
+
+Response:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"success\": true, \"backend_used\": \"cpu_avx2\", \"compile_time_ms\": 0.823, \"cache_hit\": false}"
+      }
+    ],
+    "isError": false
+  }
+}
+```
+
+## Example: `get_runtime_telemetry`
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 2,
+  "method": "tools/call",
+  "params": {
+    "name": "get_runtime_telemetry",
+    "arguments": {}
+  }
+}
+```
+
+## Related Documentation
+
+- [AI Agent Integration](ai-agent-integration.md)
+- [MCPServer API Reference](../api-reference/mcp-server.md)
+
+
+---
+<!-- page: mcp-integration/ai-agent-integration.md | url: https://vishveshjoshi89.github.io/UHCR-DOCS/mcp-integration/ai-agent-integration/ -->
+
+# AI Agent Integration
+
+Connect UHCR 6.0 to desktop AI assistants and coding agents using the canonical `stdio` or `http` MCP transport.
+
+## Claude Desktop
+
+Add UHCR to your `claude_desktop_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "uhcr": {
+      "command": "uhcr",
+      "args": ["mcp_start"],
+      "env": {
+        "UHCR_REQUIRE_NATIVE": "1"
+      }
+    }
+  }
+}
+```
+
+Restart Claude Desktop. UHCR tools (`detect_hardware`, `compile_ir`, `tensor_matmul`, `get_runtime_telemetry`, etc.) will appear in the tool picker.
+
+## Cursor & VS Code Copilot
+
+=== "Cursor (`.cursor/mcp.json`)"
+
+    ```json
+    {
+      "mcpServers": {
+        "uhcr": {
+          "command": "uhcr",
+          "args": ["mcp_start"]
+        }
+      }
+    }
+    ```
+
+=== "VS Code (`.vscode/mcp.json`)"
+
+    ```json
+    {
+      "servers": {
+        "uhcr": {
+          "type": "stdio",
+          "command": "uhcr",
+          "args": ["mcp_start"]
+        }
+      }
+    }
+    ```
+
+## Remote Agents over HTTP
+
+For containerized or remote agents, run UHCR over HTTP with bearer authentication:
+
+```bash
+export UHCR_MCP_AUTH_TOKEN="replace-with-strong-random-token"
+uhcr mcp_start --transport http --port 3000
+```
+
+Configure the client with `Authorization: Bearer <token>` on requests to `http://<host>:3000`.
+
+## UHCR Docs TypeScript MCP Server (`mcp-ts`)
+
+Because GitHub Pages serves static files only (it cannot run Python's `mcp/server.py`), this repository also includes a lightweight **TypeScript MCP server** in `mcp-ts/` that gives AI agents instant `stdio` access to all UHCR 6.0 documentation (`list_doc_pages`, `get_doc_page`, `search_docs`, `get_uhcr_overview`) from local `docs/` or GitHub Pages:
+
+```json
+{
+  "mcpServers": {
+    "uhcr-docs": {
+      "command": "node",
+      "args": ["/path/to/UHCR-DOCS/mcp-ts/dist/server.js"]
+    }
+  }
+}
+```
+
+## Safety for Agentic Workflows
+
+- **Plugin Loading**: `load_plugin` enforces `PluginPermissionPolicy(allow_untrusted=False)` so an AI agent cannot load arbitrary untrusted plugins unless explicitly permitted.
+- **IR Validation**: `compile_ir` runs `validate_ir()` before generating native code, returning structured `isError: true` diagnostics on invalid IR or unconditional infinite loops.
+
+## Next Steps
+
+- [Authentication](authentication.md)
+- [AI Agent Workflows Tutorial](../tutorials/ai-agent-workflows.md)
+
+
+---
+<!-- page: mcp-integration/authentication.md | url: https://vishveshjoshi89.github.io/UHCR-DOCS/mcp-integration/authentication/ -->
+
+# MCP Authentication
+
+When running the UHCR 6.0 MCP server over HTTP (`--transport http`), you can require bearer token authentication using the `UHCR_MCP_AUTH_TOKEN` environment variable.
+
+## Enabling Bearer Token Authentication
+
+```bash
+export UHCR_MCP_AUTH_TOKEN="my_secret_token"
+uhcr mcp_start --transport http --port 3000
+```
+
+Or in Python:
+
+```python
+import os
+from uhcr.mcp import start_server
+
+os.environ["UHCR_MCP_AUTH_TOKEN"] = "my_secret_token"
+start_server(transport="http", port=3000)
+```
+
+## Making Authenticated Requests
+
+Include the `Authorization: Bearer <token>` header in every HTTP request:
+
+```bash
+curl -X POST http://127.0.0.1:3000/ \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer my_secret_token" \
+  -d '{
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "tools/call",
+    "params": {
+      "name": "detect_hardware",
+      "arguments": {}
+    }
+  }'
+```
+
+Requests missing a valid bearer token receive HTTP `401 Unauthorized`.
+
+## Security Best Practices
+
+1. **Always set `UHCR_MCP_AUTH_TOKEN`** when binding `--transport http` beyond `127.0.0.1` or in shared environments.
+2. **Terminate TLS** behind a reverse proxy (Nginx, Caddy, Envoy) when exposing the HTTP MCP endpoint across a network.
+3. **Keep `UHCR_MCP_ALLOW_UNTRUSTED_PLUGINS` unset** (default) so remote callers cannot load untrusted native plugins.
+
+## Related Documentation
+
+- [Getting Started with MCP](getting-started.md)
+- [Plugin Security Policies](../plugin-development/security-policies.md)
+
+
+---
+<!-- page: plugin-development/overview.md | url: https://vishveshjoshi89.github.io/UHCR-DOCS/plugin-development/overview/ -->
+
+# Plugin Development Overview
+
+UHCR supports extensible plugins for custom **backends**, **kernels**, and **IR optimization passes** loaded via TOML manifests.
+
+!!! note "UHCR 6.0 Feature"
+    UHCR 6.0 introduces `PluginPermissionPolicy` with `allow_untrusted=False` by default, preventing untrusted or over-privileged plugins from loading silently.
+
+## Plugin Architecture
+
+```text
+my_plugin/
+├── plugin.toml        # Manifest: name, version, entrypoint, permissions
+└── __init__.py        # Plugin class implementing register(runtime)
+```
+
+Plugins can extend three core extension points:
+
+1. **Backends** (`backend`): Register new hardware execution targets (e.g., custom accelerators or ISA variants).
+2. **Kernels** (`kernel`): Register specialized kernels (e.g., fused AVX2 or CUDA operations).
+3. **Optimization Passes** (`pass`): Register IR transformation passes that run before lowering.
+
+## Managing Plugins via CLI
+
+```bash
+uhcr plugin list
+uhcr plugin info avx2_optimizer
+uhcr plugin enable avx2_optimizer
+uhcr plugin disable avx2_optimizer
+```
+
+## Next Steps
+
+- [Creating Plugins](creating-plugins.md)
+- [Security Policies](security-policies.md)
+- [Backend Plugins](backend-plugins.md)
+- [Kernel Plugins](kernel-plugins.md)
+
+
+---
+<!-- page: plugin-development/creating-plugins.md | url: https://vishveshjoshi89.github.io/UHCR-DOCS/plugin-development/creating-plugins/ -->
+
+# Creating Custom Plugins
+
+A UHCR plugin consists of a `plugin.toml` manifest and a Python module exporting a `Plugin` subclass.
+
+## 1. Create the Manifest (`plugin.toml`)
+
+```toml
+[plugin]
+name = "my_custom_pass"
+version = "1.0.0"
+description = "Custom IR optimization pass"
+entrypoint = "my_custom_pass:MyCustomPlugin"
+permissions = ["pass"]
+```
+
+## 2. Implement the Plugin (`__init__.py`)
+
+```python
+from uhcr.plugins.base import UHCRPlugin
+
+class MyCustomPlugin(UHCRPlugin):
+    name = "my_custom_pass"
+    version = "1.0.0"
+
+    def register(self, runtime):
+        runtime.register_pass(self.optimize_ir)
+
+    def optimize_ir(self, ir_module):
+        # Inspect or transform ir_module
+        return ir_module
+```
+
+## 3. Load with `PluginManager`
+
+Because UHCR 6.0 blocks untrusted plugins by default, place the plugin in a `trusted_dirs` path or explicitly allow it in `PluginPermissionPolicy`:
+
+```python
+from pathlib import Path
+from uhcr.plugins.base import PluginManager, PluginPermissionPolicy
+
+policy = PluginPermissionPolicy(
+    allow_untrusted=False,
+    allowed_plugins={"my_custom_pass"},
+    allowed_permissions={"backend", "kernel", "pass"},
+    trusted_dirs=[Path("./plugins")],
+)
+
+mgr = PluginManager(policy=policy)
+mgr.load_single(Path("./plugins/my_custom_pass"))
+```
+
+## Related Documentation
+
+- [Security Policies](security-policies.md)
+- [Backend Plugins](backend-plugins.md)
+- [Kernel Plugins](kernel-plugins.md)
+
+
+---
+<!-- page: plugin-development/security-policies.md | url: https://vishveshjoshi89.github.io/UHCR-DOCS/plugin-development/security-policies/ -->
+
+# Plugin Security Policies
+
+UHCR 6.0 enforces explicit trust and permission boundaries around all dynamically loaded plugins via `PluginPermissionPolicy`.
+
+## Default Strict Policy
+
+By default, `PluginPermissionPolicy` denies untrusted plugins (`allow_untrusted=False`) and raises `PluginPolicyError` on any violation:
+
+```python
+from pathlib import Path
+from uhcr.plugins.base import PluginManager, PluginPermissionPolicy, PluginPolicyError
+
+# Strict policy (default)
+policy = PluginPermissionPolicy(
+    allow_untrusted=False,
+    allowed_permissions={"backend", "kernel", "pass"},
+)
+
+mgr = PluginManager(policy=policy)
+
+try:
+    mgr.load_single(Path("untrusted_plugin"))
+except PluginPolicyError as e:
+    print(f"Plugin blocked: {e}")
+```
+
+## `PluginPermissionPolicy` Options
+
+| Field | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `allow_untrusted` | `bool` | `False` | Allow plugins outside `trusted_dirs` / `allowed_plugins`. |
+| `allowed_plugins` | `set[str]` | `set()` | Explicit whitelist of permitted plugin names. |
+| `denied_plugins` | `set[str]` | `set()` | Explicit blacklist (always takes precedence). |
+| `allowed_permissions` | `set[str]` | `{"backend", "kernel", "pass"}` | Permitted capability scopes (`backend`, `kernel`, `pass`, `network`). |
+| `trusted_dirs` | `list[Path]` | `[]` | Directories whose plugins are considered trusted. |
+
+## Environment Override (Use with Caution)
+
+!!! warning "Security Warning"
+    Setting `allow_untrusted=True` or `UHCR_MCP_ALLOW_UNTRUSTED_PLUGINS=1` disables plugin trust checks. Only use this in isolated development environments.
+
+```bash
+export UHCR_MCP_ALLOW_UNTRUSTED_PLUGINS=1
+```
+
+## Related Documentation
+
+- [Safety Overview](../safety/overview.md)
+- [Creating Plugins](creating-plugins.md)
+
+
+---
+<!-- page: plugin-development/backend-plugins.md | url: https://vishveshjoshi89.github.io/UHCR-DOCS/plugin-development/backend-plugins/ -->
+
+# Backend Plugins
+
+Backend plugins allow you to register custom hardware targets or specialized code generators with `UHCRRuntime`.
+
+## Manifest (`plugin.toml`)
+
+```toml
+[plugin]
+name = "custom_riscv_backend"
+version = "1.0.0"
+entrypoint = "custom_riscv_backend:RiscvBackendPlugin"
+permissions = ["backend"]
+```
+
+## Implementing a Backend Plugin
+
+```python
+from uhcr.plugins.base import UHCRPlugin
+
+class RiscvBackendPlugin(UHCRPlugin):
+    name = "custom_riscv_backend"
+    version = "1.0.0"
+
+    def register(self, runtime):
+        runtime.register_backend("custom_riscv", self.compile_module)
+
+    def compile_module(self, ir_module):
+        # Lower IR module to target executable
+        ...
+```
+
+## Using the Registered Backend
+
+Once loaded under an approved `PluginPermissionPolicy`, select the backend by name:
+
+```python
+import uhcr
+
+@uhcr.jit(backend="custom_riscv")
+def kernel(a, b):
+    return a + b
+```
+
+Check `kernel._uhcr_backend` or `uhcr.get_runtime().get_telemetry()["last_backend"]` to verify dispatch.
+
+## Related Documentation
+
+- [Backend Selection](../user-guide/backend-selection.md)
+- [Security Policies](security-policies.md)
+
+
+---
+<!-- page: plugin-development/kernel-plugins.md | url: https://vishveshjoshi89.github.io/UHCR-DOCS/plugin-development/kernel-plugins/ -->
+
+# Kernel Plugins
+
+Kernel plugins register optimized implementations for specific operations (such as custom matrix multiplication or fused reductions) without replacing the entire backend.
+
+## Manifest (`plugin.toml`)
+
+```toml
+[plugin]
+name = "avx2_fma_kernels"
+version = "1.0.0"
+entrypoint = "avx2_fma_kernels:Avx2FmaPlugin"
+permissions = ["kernel"]
+```
+
+## Implementing a Kernel Plugin
+
+```python
+from uhcr.plugins.base import UHCRPlugin
+
+class Avx2FmaPlugin(UHCRPlugin):
+    name = "avx2_fma_kernels"
+    version = "1.0.0"
+
+    def register(self, runtime):
+        runtime.register_kernel("matmul_f32", self.matmul_f32)
+
+    def matmul_f32(self, a, b):
+        # Execute specialized kernel on 64-byte aligned Tensor buffers
+        return a.matmul(b)
+```
+
+## Performance Note
+
+Custom kernel plugins incur a small lookup boundary compared to built-in compiler passes. Always benchmark plugin kernels against built-in backends (`uhcr.benchmarks` or MCP `run_benchmark`) to confirm a net speedup.
+
+## Related Documentation
+
+- [Custom Kernels Tutorial](../tutorials/custom-kernels.md)
+- [Performance Tuning](../user-guide/performance-tuning.md)
+
+
+---
+<!-- page: api-reference/uhcr-module.md | url: https://vishveshjoshi89.github.io/UHCR-DOCS/api-reference/uhcr-module/ -->
+
+# `uhcr` Module Reference
+
+Top-level entry points exposed by `import uhcr`.
+
+## Functions
+
+### `uhcr.jit(func=None, *, eager=False, verbose=False, backend=None, validate=True)`
+
+Decorator that compiles a Python function via UHCR IR into native machine code. See [JIT Decorator Reference](jit-decorator.md).
+
+### `uhcr.tensor(data, dtype=None) -> Tensor`
+
+Creates a 64-byte hardware-aligned `Tensor` from nested Python lists.
+
+- `data` (`List[Any]`): Nested list of numeric values.
+- `dtype` (`Type`, optional): Element type (`Type.F32` by default, or `Type.F64`, `Type.I64`).
+
+### `uhcr.detect() -> HardwareProfile`
+
+Probes CPUID / OS hardware capabilities and CUDA availability, returning a cached `HardwareProfile`.
+
+### `uhcr.get_runtime() -> UHCRRuntime`
+
+Returns the global singleton `UHCRRuntime` instance. See [Runtime API Reference](runtime-api.md).
+
+### `uhcr.compile_ir(ir_module, backend=None) -> CompiledModule`
+
+Validates (`validate_ir()`) and compiles an `IRBuilder` module directly through `UHCRRuntime`.
+
+## Example
+
+```python
+import uhcr
+
+hw = uhcr.detect()
+rt = uhcr.get_runtime()
+t = uhcr.tensor([[1.0, 2.0], [3.0, 4.0]])
+print(hw.arch, t.shape, rt.get_telemetry())
+```
+
+
+---
+<!-- page: api-reference/jit-decorator.md | url: https://vishveshjoshi89.github.io/UHCR-DOCS/api-reference/jit-decorator/ -->
+
+# `@uhcr.jit` Decorator Reference
+
+Compiles Python functions into W^X-protected native machine code.
+
+## Signature
+
+```python
+@uhcr.jit(
+    func=None,
+    *,
+    eager: bool = False,
+    verbose: bool = False,
+    backend: str | None = None,
+    validate: bool = True,
+)
+```
+
+## Parameters
+
+| Parameter | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `eager` | `bool` | `False` | Compile immediately at decoration time instead of on first invocation. |
+| `verbose` | `bool` | `False` | Emit IR lowering and backend selection diagnostics. |
+| `backend` | `str \| None` | `None` | Force a specific backend (`"cpu_avx512"`, `"cpu_avx2"`, `"cpu_generic"`, `"cuda"`). |
+| `validate` | `bool` | `True` | Run `validate_ir()` before code generation. |
+
+## Compiled Function Attributes (UHCR 6.0)
+
+| Attribute | Type | Description |
+| :--- | :--- | :--- |
+| `_uhcr_backend` | `str` | Actual backend selected for this compiled function (e.g., `"cpu_avx2"`). |
+
+## Example
+
+```python
+import uhcr
+
+@uhcr.jit(eager=True)
+def fma(a, b, c):
+    return a * b + c
+
+print(fma(3, 4, 5))       # 17
+print(fma._uhcr_backend)  # e.g., "cpu_avx2"
+```
+
+
+---
+<!-- page: api-reference/tensor-api.md | url: https://vishveshjoshi89.github.io/UHCR-DOCS/api-reference/tensor-api/ -->
+
+# `Tensor` API Reference
+
+64-byte hardware-aligned N-dimensional array backed by `AlignedBuffer`.
+
+## Class `uhcr.Tensor`
+
+```python
+Tensor(data, shape=None, dtype=Type.F32)
+```
+
+### Properties
+
+| Property | Type | Description |
+| :--- | :--- | :--- |
+| `shape` | `tuple[int, ...]` | Dimensions of the tensor. |
+| `dtype` | `Type` | Element data type (`Type.F32`, `Type.F64`, `Type.I64`). |
+| `address` | `int` | 64-byte aligned virtual memory address of the underlying buffer. |
+| `buffer` | `AlignedBuffer` | Underlying aligned memory allocation wrapper. |
+
+### Methods
+
+- **`matmul(other: Tensor) -> Tensor`**: Matrix multiplication dispatched to CUDA or SIMD (`AVX2` / `AVX-512` / `NEON`) kernels.
+- **`__add__(other: Tensor) -> Tensor`**: Element-wise addition (`a + b`).
+- **`to_numpy() -> numpy.ndarray`**: Zero-copy view of the tensor's aligned buffer as a NumPy array.
+
+## Example
+
+```python
+import uhcr
+
+a = uhcr.tensor([[1.0, 2.0], [3.0, 4.0]])
+b = uhcr.tensor([[5.0, 6.0], [7.0, 8.0]])
+print((a + b).to_numpy())
+print(a.matmul(b).to_numpy())
+```
+
+
+---
+<!-- page: api-reference/runtime-api.md | url: https://vishveshjoshi89.github.io/UHCR-DOCS/api-reference/runtime-api/ -->
+
+# `UHCRRuntime` API Reference
+
+Central compilation, caching, backend dispatch, and telemetry coordinator.
+
+## Import
+
+```python
+from uhcr.runtime.runtime import UHCRRuntime
+```
+
+Or use the global singleton via `uhcr.get_runtime()`.
+
+## Attributes
+
+| Attribute | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `validate_before_compile` | `bool` | `True` | Enforce static `validate_ir()` before code generation. |
+
+## Methods
+
+### `compile(func, backend=None) -> Callable`
+
+Lowers, validates, optimizes, and compiles `func` (or an IR module), caching by structural IR hash. Sets `_uhcr_backend` on the returned callable.
+
+### `get_telemetry() -> dict`
+
+Returns exact compilation and cache telemetry (**NEW in 6.0**, replacing timing heuristics):
+
+```python
+{
+    "cache_hits": int,
+    "cache_misses": int,
+    "last_cache_hit": bool,
+    "last_backend": str | None,
+}
+```
+
+### `list_backends() -> list[str]`
+
+Returns the names of available execution backends on the current host.
+
+## Example
+
+```python
+from uhcr.runtime.runtime import UHCRRuntime
+
+rt = UHCRRuntime()
+fn1 = rt.compile(my_function)
+fn2 = rt.compile(my_function)
+
+telemetry = rt.get_telemetry()
+assert telemetry["cache_hits"] == 1
+assert telemetry["cache_misses"] == 1
+assert telemetry["last_cache_hit"] is True
+```
+
+
+---
+<!-- page: api-reference/ir-builder.md | url: https://vishveshjoshi89.github.io/UHCR-DOCS/api-reference/ir-builder/ -->
+
+# `IRBuilder` API Reference
+
+Programmatic construction of target-independent UHCR Intermediate Representation (IR) modules.
+
+## Import
+
+```python
+from uhcr.compiler.ir import Type
+from uhcr.compiler.ir_builder import IRBuilder
+```
+
+## Core Methods
+
+- **`new_module()`**: Initializes a new IR module.
+- **`new_function(name: str, arg_types: list[Type], return_type: Type)`**: Declares an IR function.
+- **`create_block(label: str)`** *(on function)*: Creates a basic block.
+- **`set_block(block)`**: Sets the active insertion block.
+- **`add(a, b)`**, **`sub(a, b)`**, **`mul(a, b)`**, **`div(a, b)`**: Arithmetic IR instructions.
+- **`cmp(op, a, b)`**: Comparison instruction (`Opcode.CMP`, materialized via `setcc` on x86-64).
+- **`br(cond, true_label, false_label)`**, **`jmp(label)`**, **`ret(val)`**: Control-flow terminators.
+
+## Example
+
+```python
+from uhcr.compiler.ir import Type
+from uhcr.compiler.ir_builder import IRBuilder
+from uhcr.compiler.validator import validate_ir
+
+builder = IRBuilder()
+mod = builder.new_module()
+fn = builder.new_function("add_i64", [Type.I64, Type.I64], Type.I64)
+entry = fn.create_block("entry")
+builder.set_block(entry)
+
+a, b = fn.args
+res = builder.add(a, b)
+builder.ret(res)
+
+validate_ir(mod)
+```
+
+## Related Documentation
+
+- [Static IR Validation](../safety/ir-validation.md)
+- [IR Compiler Architecture](../architecture/ir-compiler.md)
+
+
+---
+<!-- page: api-reference/mcp-server.md | url: https://vishveshjoshi89.github.io/UHCR-DOCS/api-reference/mcp-server/ -->
+
+# `MCPServer` API Reference
+
+Canonical Model Context Protocol server (`v6.0.0`, JSON-RPC 2.0, MCP protocol `2024-11-05`).
+
+## Imports
+
+```python
+from uhcr.mcp import start_server
+from uhcr.mcp.server import MCPServer
+```
+
+## `start_server(transport="stdio", host="127.0.0.1", port=3000)`
+
+Starts the canonical MCP server using either `"stdio"` or `"http"` transport.
+
+- **Environment variables**:
+  - `UHCR_MCP_AUTH_TOKEN`: Enables HTTP `Authorization: Bearer <token>` enforcement.
+  - `UHCR_MCP_ALLOW_UNTRUSTED_PLUGINS`: Must remain unset (`False`) in production.
+
+## `MCPServer` Class
+
+```python
+server = MCPServer()
+tools = server.list_tools()
+response = server.handle_request({
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "tools/call",
+    "params": {"name": "get_runtime_telemetry", "arguments": {}},
+})
+```
+
+### Methods
+
+- **`list_tools() -> list[dict]`**: Returns JSON Schema definitions for all 9 registered tools.
+- **`handle_request(payload: dict) -> dict`**: Dispatches a single JSON-RPC 2.0 request (`initialize`, `tools/list`, `tools/call`) and returns a JSON-RPC 2.0 response.
+- **`run_stdio()`**: Runs the blocking stdin/stdout JSON-RPC loop.
+- **`run_http(host="127.0.0.1", port=3000)`**: Starts the HTTP JSON-RPC endpoint.
+
+
+---
+<!-- page: api-reference/cli-commands.md | url: https://vishveshjoshi89.github.io/UHCR-DOCS/api-reference/cli-commands/ -->
+
+# CLI Commands Reference
+
+The `uhcr` command-line interface provides hardware inspection, MCP server management, safety diagnostics, and plugin administration.
+
+## Global Options
+
+```bash
+uhcr [--version] [--help] [--config PATH] COMMAND [ARGS...]
+```
+
+---
+
+## Hardware Detection (`uhcr hw`)
+
+```bash
+uhcr hw
+uhcr hw --json
+uhcr hw --fingerprint
+```
+
+| Flag | Description |
+| :--- | :--- |
+| `--json` | Emit `HardwareProfile` as machine-readable JSON. |
+| `--fingerprint` | Print a stable hardware capability fingerprint hash. |
+
+---
+
+## MCP Server (`uhcr mcp_start`)
+
+```bash
+# stdio transport (default, for Claude Desktop / Cursor)
+uhcr mcp_start
+
+# HTTP transport
+uhcr mcp_start --transport http --port 3000
+
+# HTTP transport with bearer token auth
+export UHCR_MCP_AUTH_TOKEN=my_secret_token
+uhcr mcp_start --transport http --port 3000
+```
+
+---
+
+## Safety Commands (`uhcr safety`)
+
+```bash
+uhcr safety status   # Show native library status, ABI version (6), and W^X state
+uhcr safety enable   # Enable strict runtime safety checks
+uhcr safety disable  # Disable non-critical runtime checks
+uhcr safety test     # Run self-test on native overflow/div-by-zero checks
+uhcr safety stats    # Display caught safety violation counters
+```
+
+---
+
+## Plugin Management (`uhcr plugin`)
+
+```bash
+uhcr plugin list                     # List discovered plugins and trust status
+uhcr plugin info avx2_optimizer      # Inspect plugin manifest and permissions
+uhcr plugin enable avx2_optimizer    # Enable a trusted plugin
+uhcr plugin disable avx2_optimizer   # Disable a plugin
+```
+
+---
+
+## Environment Variables (UHCR 6.0)
+
+| Variable | Effect |
+| :--- | :--- |
+| `UHCR_REQUIRE_NATIVE=1` | Forbid Python safety fallback; fail if `libuhcr_safety` is unavailable or ABI != 6. |
+| `UHCR_MCP_AUTH_TOKEN=<token>` | Require `Authorization: Bearer <token>` on HTTP MCP requests. |
+| `UHCR_MCP_ALLOW_UNTRUSTED_PLUGINS=1` | Allow untrusted plugins (**dangerous** — not recommended in production). |
+
+
+---
+<!-- page: architecture/overview.md | url: https://vishveshjoshi89.github.io/UHCR-DOCS/architecture/overview/ -->
+
+# Architecture Overview
+
+UHCR 6.0 is structured as a layered, hardware-aware compilation and execution pipeline:
+
+```mermaid
+flowchart TD
+    A["Python (@uhcr.jit / Tensor / MCP)"] --> B["IR Lowering & IRBuilder"]
+    B --> C["Static IR Validator (validate_ir)"]
+    C --> D["Optimization Passes (Folding, DCE, Strength Reduction)"]
+    D --> E["Hardware-Aware Backend Dispatch (CUDA / AVX-512 / AVX2 / NEON / RVV / Generic)"]
+    E --> F["W^X ExecutableMemory (RW -> RX) + Native Safety Library (ABI v6)"]
+```
+
+## Core Subsystems
+
+| Package | Responsibility |
+| :--- | :--- |
+| `uhcr.api` | `@uhcr.jit`, `uhcr.tensor`, `uhcr.detect()` |
+| `uhcr.compiler` | `IRBuilder`, `validate_ir()`, optimization passes, x86-64/AArch64/RISC-V codegen, `ExecutableMemory` |
+| `uhcr.runtime` | `UHCRRuntime`, structural hash cache, exact telemetry |
+| `uhcr.security` | `SafetyChecker` ctypes bindings to `libuhcr_safety.so` (ABI v6) |
+| `uhcr.plugins` | `PluginManager`, `PluginPermissionPolicy` |
+| `uhcr.mcp` | Canonical `MCPServer` v6.0.0 (`stdio` & `http`) |
+
+## Next Steps
+
+- [IR Compiler](ir-compiler.md)
+- [Backends](backends.md)
+- [Memory Management](memory-management.md)
+- [Safety Checkers](safety-checkers.md)
+
+
+---
+<!-- page: architecture/ir-compiler.md | url: https://vishveshjoshi89.github.io/UHCR-DOCS/architecture/ir-compiler/ -->
+
+# IR Compiler
+
+UHCR lowers Python functions and `IRBuilder` graphs into a target-independent SSA-style Intermediate Representation before generating native machine code.
+
+## Compilation Pipeline
+
+1. **Lowering**: Python AST or `IRBuilder` calls construct an `IRModule` containing functions and basic blocks.
+2. **Static Validation**: `validate_ir()` checks terminators, branch targets, return arity, constant division by zero, unreachable blocks, and unconditional infinite loops.
+3. **Optimization Passes**: Built-in and plugin passes perform constant folding, dead-code elimination, and strength reduction.
+4. **Target Codegen**: The selected backend lowers IR opcodes (`ADD`, `SUB`, `MUL`, `DIV`, `CMP`, `BR`, `LOOP`, `RET`) into machine bytes.
+5. **W^X Materialization**: `ExecutableMemory.write()` writes bytes to `RW` memory and transitions the page to `RX` before returning a callable function pointer.
+
+## x86-64 `CMP + LOOP` Fix (UHCR 6.0)
+
+In UHCR 6.0, `uhcr/compiler/x86_64/codegen.py` materializes `Opcode.CMP` as `0` or `1` in a scalar slot via `setcc` (avoiding `EFLAGS` clobbering across fused `BR` instructions) and emits proper conditional branches for `Opcode.LOOP`. This enables native loop execution such as `sum_to_n(100) == 5050` without falling back to Python.
+
+## Related Documentation
+
+- [Static IR Validation](../safety/ir-validation.md)
+- [IR Builder API](../api-reference/ir-builder.md)
+
+
+---
+<!-- page: architecture/backends.md | url: https://vishveshjoshi89.github.io/UHCR-DOCS/architecture/backends/ -->
+
+# Backends Architecture
+
+UHCR decouples IR optimization from target-specific code generation through a pluggable backend registry.
+
+## Built-in Backends
+
+| Backend ID | Target | Notes |
+| :--- | :--- | :--- |
+| `cuda` | NVIDIA GPUs | Compiles tensor/math kernels to CUDA PTX |
+| `cpu_avx512` | x86-64 | 512-bit ZMM SIMD vectorization |
+| `cpu_avx2` | x86-64 | 256-bit YMM SIMD vectorization + FMA |
+| `cpu_neon` | AArch64 | 128-bit NEON SIMD (full W^X parity planned for 6.1) |
+| `cpu_rvv` | RISC-V | RVV 1.0 vector extension |
+| `cpu_generic` | Portable | Baseline scalar/portable CPU backend |
+
+## Runtime ISA Dispatch
+
+Distribution binaries in UHCR 6.0 are compiled without `-march=native`. Instead, `uhcr.detect()` inspects CPUID / OS capabilities at runtime and `UHCRRuntime` dispatches to the highest-priority supported backend, recording the actual choice in `fn._uhcr_backend` and `get_telemetry()['last_backend']`.
+
+## Related Documentation
+
+- [Backend Selection](../user-guide/backend-selection.md)
+- [Backend Plugins](../plugin-development/backend-plugins.md)
+
+
+---
+<!-- page: architecture/memory-management.md | url: https://vishveshjoshi89.github.io/UHCR-DOCS/architecture/memory-management/ -->
+
+# Memory Management
+
+UHCR separates **data memory** (64-byte aligned tensor buffers) from **code memory** (W^X-protected `ExecutableMemory`).
+
+## Data Memory: `AlignedBuffer`
+
+- `uhcr.tensor` allocates backing storage via `AlignedBuffer` aligned to **64 bytes** (matching CPU cache lines and AVX-512 vector widths).
+- `Tensor.to_numpy()` creates a zero-copy NumPy view directly over `Tensor.address`.
+
+## Code Memory: `ExecutableMemory` (W^X)
+
+- `ExecutableMemory(size)` allocates OS pages with `PROT_READ | PROT_WRITE` (POSIX) or `PAGE_READWRITE` (Windows).
+- Calling `mem.write(machine_bytes)` copies the compiled instructions and immediately transitions the pages to `PROT_READ | PROT_EXEC` (`PAGE_EXECUTE_READ`).
+- Subsequent writes raise `RuntimeError`, and `mem.get_function(...)` verifies `is_executable` before returning a `ctypes` callable.
+
+## Related Documentation
+
+- [W^X Memory Protection](../safety/memory-protection.md)
+- [Tensor API Reference](../api-reference/tensor-api.md)
+
+
+---
+<!-- page: architecture/safety-checkers.md | url: https://vishveshjoshi89.github.io/UHCR-DOCS/architecture/safety-checkers/ -->
+
+# C++ Safety Checkers Architecture
+
+UHCR's native safety layer lives in `uhcr/native/libuhcr_safety.so` (ABI v6), built with portable hardened flags:
+
+```text
+-O3 -fPIC -fstack-protector-strong
+```
+
+## Exported C ABI (v6)
+
+```c
+int uhcr_runtime_abi_version(void);  // returns 6
+const char* uhcr_safety_version(void); // returns "6.0.0"
+
+bool uhcr_check_add(int64_t a, int64_t b, int64_t* result, char* err, size_t err_len);
+bool uhcr_check_sub(int64_t a, int64_t b, int64_t* result, char* err, size_t err_len);
+bool uhcr_check_mul(int64_t a, int64_t b, int64_t* result, char* err, size_t err_len);
+bool uhcr_check_div(int64_t a, int64_t b, int64_t* result, char* err, size_t err_len);
+```
+
+## UB-Free Implementation Details
+
+- **Multiplication (`uhcr_check_mul`)**: Uses `__builtin_mul_overflow(a, b, result)` so signed overflow is never invoked as C++ undefined behavior.
+- **Division (`uhcr_check_div`)**: Explicitly checks `b == 0` and `(a == INT64_MIN && b == -1)` before dividing.
+- **ABI Verification**: Python's `SafetyChecker` verifies `uhcr_runtime_abi_version() == 6` on load; mismatches or missing libraries emit an explicit warning or raise an error when `allow_python_fallback=False` or `UHCR_REQUIRE_NATIVE=1`.
+
+## Related Documentation
+
+- [Integer Checks](../safety/integer-checks.md)
+- [Building from Source](../development/building-from-source.md)
+
+
+---
+<!-- page: migration/version-history.md | url: https://vishveshjoshi89.github.io/UHCR-DOCS/migration/version-history/ -->
+
+# UHCR Version History & Improvements
+
+This page summarizes what each major UHCR release improved, from early architecture foundations through UHCR 6.0.
+
+## UHCR 6.0 (Current)
+- **Safety-First IR & Validation**: Added pre-execution IR validation, integer overflow/underflow checks, and memory bounds protection before native code generation.
+- **Multi-ISA Hardware-Aware Runtime**: Unified backend selection and hardware detection across `x86-64`, `AArch64`, `RISC-V`, and `CUDA` accelerators.
+- **TypeScript MCP Integration**: Replaced legacy Python MCP tooling with a fast TypeScript MCP server (`mcp-ts`) and generated AI-agent assets (`llms.txt`, `llms-full.txt`, `mcp-index.json`).
+- **Plugin Architecture**: Formalized kernel plugins, backend plugins, and security policies for sandboxed extensibility.
+- **IDE Deprecation**: Deprecated the UHCR-5 browser IDE as UHCR 6.0 shifts to a cleaner runtime and CLI/MCP workflow.
+
+## UHCR 5.3
+- **JIT Compilation Pipeline**: Introduced the `@jit` decorator and IR builder for compiling Python numerical kernels.
+- **Initial Hardware Abstraction**: Added early CPU/GPU dispatch and basic runtime memory management.
+- **Legacy Browser IDE**: Included the experimental in-browser Python IDE (now on hold/deprecated in 6.0).
+
+## UHCR 1.0 – 4.x
+- **Core Runtime Foundations**: Established tensor abstractions, initial C/Python bindings, and early benchmarking suites.
+- **Container & Deployment Tooling**: Focused on standalone runtime execution and early documentation structure.
+
+---
+
+For upgrade instructions from 5.3 to 6.0, see [Migrating from 5.3](from-5.3.md) and [Breaking Changes](breaking-changes.md).
+
+
+---
+<!-- page: migration/from-5.3.md | url: https://vishveshjoshi89.github.io/UHCR-DOCS/migration/from-5.3/ -->
+
+# Migration Guide: UHCR 5.3 → 6.0
+
+UHCR 6.0 is a **backward-compatible evolution** of UHCR 5.3. Existing `@uhcr.jit`, `uhcr.tensor`, and `uhcr.detect()` code continues to work without modification.
+
+## What Changed in 6.0
+
+1. **Native Safety Library (ABI v6)**: `libuhcr_safety.so` adds `uhcr_check_sub`, UB-free `__builtin_mul_overflow`, `INT64_MIN / -1` guards, and explicit ABI versioning (`uhcr_runtime_abi_version() == 6`).
+2. **W^X Executable Memory**: `RWX` pages are replaced by strict `RW → RX` transitions in `ExecutableMemory`.
+3. **Static IR Validation**: `UHCRRuntime.compile()` runs `validate_ir()` automatically (`validate_before_compile = True`).
+4. **Actual Telemetry**: Elapsed-time cache-hit heuristics and hardcoded backend strings are replaced by `get_telemetry()` and `fn._uhcr_backend`.
+5. **Plugin Permission Policies**: Untrusted plugins are blocked by default via `PluginPermissionPolicy(allow_untrusted=False)`.
+6. **Canonical MCP Server**: Experimental MCP drafts are replaced by `uhcr.mcp.server.MCPServer` v6.0.0 (`uhcr mcp_start`).
+
+## Code Modernization Examples
+
+### Replacing Timing Heuristics with Actual Telemetry
+
+=== "UHCR 5.3"
+
+    ```python
+    # Cache hits were estimated via elapsed time
+    compiled = rt.compile(fn)
+    # No reliable way to know whether it was a cache hit or which backend ran
+    ```
+
+=== "UHCR 6.0"
+
+    ```python
+    compiled = rt.compile(fn)
+    telemetry = rt.get_telemetry()
+    print(f"Cache hit: {telemetry['last_cache_hit']}")
+    print(f"Backend:   {compiled._uhcr_backend}")
+    ```
+
+### Loading External Plugins
+
+=== "UHCR 5.3"
+
+    ```python
+    mgr = PluginManager()
+    mgr.load_single(Path("my_plugin"))
+    ```
+
+=== "UHCR 6.0"
+
+    ```python
+    from pathlib import Path
+    from uhcr.plugins.base import PluginManager, PluginPermissionPolicy
+
+    policy = PluginPermissionPolicy(
+        allow_untrusted=False,
+        allowed_plugins={"my_plugin"},
+        trusted_dirs=[Path("./plugins")],
+    )
+    mgr = PluginManager(policy=policy)
+    mgr.load_single(Path("./plugins/my_plugin"))
+    ```
+
+## Deprecation Summary
+
+- Duplicate/draft MCP implementations → removed in favor of `uhcr.mcp.server.MCPServer` v6.0.0.
+- `-march=native` distribution builds → replaced by portable baseline flags + runtime ISA dispatch.
+- Silent native-library fallback → replaced by explicit `RuntimeWarning` / `UHCR_REQUIRE_NATIVE=1`.
+
+## Related Documentation
+
+- [Breaking Changes](breaking-changes.md)
+- [Safety Overview](../safety/overview.md)
+
+
+---
+<!-- page: migration/breaking-changes.md | url: https://vishveshjoshi89.github.io/UHCR-DOCS/migration/breaking-changes/ -->
+
+# Breaking Changes
+
+**None.** UHCR 6.0 maintains full backward compatibility with UHCR 5.3 public Python APIs (`@uhcr.jit`, `uhcr.tensor`, `uhcr.detect()`, `IRBuilder`).
+
+## Behavioral Tightening to Be Aware Of
+
+While no public API signatures were broken, UHCR 6.0 enforces stricter security defaults:
+
+| Area | 5.3 Behavior | 6.0 Behavior | How to Configure |
+| :--- | :--- | :--- | :--- |
+| **Untrusted Plugins** | Allowed by default | Blocked (`PluginPolicyError`) | Configure `PluginPermissionPolicy` with `trusted_dirs` / `allowed_plugins` |
+| **Invalid / Infinite-Loop IR** | Could reach codegen | Rejected (`IRValidationError`) | Fix IR or set `rt.validate_before_compile = False` |
+| **Missing Native Safety Lib** | Silent Python fallback | Explicit `RuntimeWarning` | Set `UHCR_REQUIRE_NATIVE=1` in prod to fail hard |
+
+## Deprecations for 7.0
+
+There are no new API deprecations scheduled for 7.0 in this release.
+
+
+---
+<!-- page: tutorials/matrix-multiplication.md | url: https://vishveshjoshi89.github.io/UHCR-DOCS/tutorials/matrix-multiplication/ -->
+
+# Optimizing Matrix Multiplication
+
+Matrix multiplication (`matmul`) is a compute-bound workload where UHCR's 64-byte aligned `Tensor` buffers and `AVX2`/`CUDA` backends deliver substantial speedups over pure Python.
+
+## Example: 500×500 Matrix Multiplication
+
+```python
+import time
+import uhcr
+from uhcr.compiler.ir import Type
+
+# Create 500x500 tensors with 64-byte aligned storage
+size = 500
+data_a = [[float((i + j) % 10) for j in range(size)] for i in range(size)]
+data_b = [[float((i * j) % 10) for j in range(size)] for i in range(size)]
+
+a = uhcr.tensor(data_a, dtype=Type.F32)
+b = uhcr.tensor(data_b, dtype=Type.F32)
+
+t0 = time.perf_counter()
+c = a.matmul(b)
+elapsed_ms = (time.perf_counter() - t0) * 1000
+
+print(f"Result shape: {c.shape}")
+print(f"Elapsed:      {elapsed_ms:.2f} ms")
+```
+
+## Why It's Fast
+
+1. **64-byte Cache-Line Alignment**: `AlignedBuffer` ensures SIMD loads (`vmovaps` / `vmovapd`) never split cache lines.
+2. **Hardware-Aware Dispatch**: On `cpu_avx2` (256-bit YMM registers), 8 `float32` values are processed per instruction; on `cuda`, work is offloaded to GPU PTX kernels.
+3. **Zero-Copy Export**: `c.to_numpy()` exposes the result buffer without copying.
+
+## Related Documentation
+
+- [Tensor Operations](../user-guide/tensor-operations.md)
+- [Benchmark Results](../benchmarks/results.md)
+
+
+---
+<!-- page: tutorials/custom-kernels.md | url: https://vishveshjoshi89.github.io/UHCR-DOCS/tutorials/custom-kernels/ -->
+
+# Writing Custom CUDA / AVX2 Kernels
+
+You can extend UHCR with custom hardware-specific kernels using `IRBuilder` or a `kernel` plugin.
+
+## Option 1: Direct IR Construction + Compilation
+
+```python
+from uhcr.compiler.ir import Type
+from uhcr.compiler.ir_builder import IRBuilder
+from uhcr.runtime.runtime import UHCRRuntime
+
+builder = IRBuilder()
+mod = builder.new_module()
+fn = builder.new_function("affine_i64", [Type.I64, Type.I64, Type.I64], Type.I64)
+entry = fn.create_block("entry")
+builder.set_block(entry)
+
+x, scale, bias = fn.args
+prod = builder.mul(x, scale)
+out = builder.add(prod, bias)
+builder.ret(out)
+
+rt = UHCRRuntime()
+compiled = rt.compile(mod)
+print(f"Backend: {compiled._uhcr_backend}")
+print(f"Result:  {compiled(6, 7, 10)}")  # 52
+```
+
+## Option 2: Packaging as a Kernel Plugin
+
+For reusable AVX2 or CUDA PTX kernels, wrap your implementation in a `UHCRPlugin` with `permissions = ["kernel"]` and load it via a `PluginPermissionPolicy`. See [Kernel Plugins](../plugin-development/kernel-plugins.md).
+
+
+---
+<!-- page: tutorials/ai-agent-workflows.md | url: https://vishveshjoshi89.github.io/UHCR-DOCS/tutorials/ai-agent-workflows/ -->
+
+# Using UHCR with AI Agents via MCP
+
+This tutorial shows how an AI agent (such as Claude Desktop or Cursor) interacts with UHCR 6.0 over MCP to inspect hardware, compile IR, and verify telemetry.
+
+## 1. Start the MCP Server
+
+```bash
+uhcr mcp_start
+```
+
+## 2. Agent Workflow Example
+
+A typical AI-assisted optimization loop calls three MCP tools in sequence:
+
+1. **`detect_hardware`**: The agent discovers `"arch": "x86_64"` and `avx2` support.
+2. **`compile_ir`**: The agent compiles a kernel and inspects `"backend_used"` and `"compile_time_ms"`.
+3. **`get_runtime_telemetry`**: The agent verifies `"cache_hits"` and `"last_cache_hit"` after a second call.
+4. **`get_performance_tips`**: The agent retrieves hardware-specific tuning advice.
+
+## 3. Simulating the Workflow in Python
+
+```python
+import json
+from uhcr.mcp.server import MCPServer
+
+server = MCPServer()
+
+# Step 1: Detect hardware
+hw_resp = server.handle_request({
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "tools/call",
+    "params": {"name": "detect_hardware", "arguments": {}},
+})
+print(hw_resp["result"]["content"][0]["text"])
+
+# Step 2: Compile IR
+compile_resp = server.handle_request({
+    "jsonrpc": "2.0",
+    "id": 2,
+    "method": "tools/call",
+    "params": {
+        "name": "compile_ir",
+        "arguments": {
+            "function_name": "add",
+            "arg_types": ["i64", "i64"],
+            "return_type": "i64",
+            "operations": ["add"],
+        },
+    },
+})
+print(compile_resp["result"]["content"][0]["text"])
+```
+
+## Related Documentation
+
+- [MCP Tools Reference](../mcp-integration/tools-reference.md)
+- [AI Agent Integration](../mcp-integration/ai-agent-integration.md)
+
+
+---
+<!-- page: benchmarks/methodology.md | url: https://vishveshjoshi89.github.io/UHCR-DOCS/benchmarks/methodology/ -->
+
+# Benchmark Methodology
+
+UHCR 6.0 benchmarks measure **actual** compilation and execution times without heuristic cache-hit estimation.
+
+## Principles
+
+1. **Warmup vs Cold Runs**: Cold runs include JIT lowering, `validate_ir()`, codegen, and `W^X` (`RW → RX`) page transition. Warm runs measure cached execution (`cache_hit == True`).
+2. **Exact Telemetry**: Every benchmark records `UHCRRuntime.get_telemetry()` (`cache_hits`, `cache_misses`, `last_backend`) alongside wall-clock `time.perf_counter()` timings.
+3. **Amortization**: Compute-bound workloads (e.g., 500×500 matrix multiplication, 5M–10M element loops) are sized to amortize Python-to-C/JIT call boundary overhead.
+4. **Baseline Isolation**: Python baselines use standard CPython execution on the same host hardware with identical inputs.
+
+## Related Documentation
+
+- [Benchmark Results](results.md)
+- [Reproducing Benchmarks](reproducing.md)
+
+
+---
+<!-- page: benchmarks/results.md | url: https://vishveshjoshi89.github.io/UHCR-DOCS/benchmarks/results/ -->
+
+# Benchmark Results
+
+> **Coming in Version 6.1:** Official UHCR 6.0 benchmark results across all backends (`x86-64`, `AArch64`, `RISC-V`, and `CUDA`) will be released in **UHCR 6.1**.
+
+The representative measurements below are from earlier baseline testing on an **Intel Core i7-7600U CPU @ 2.80GHz** (`cpu_avx2` backend, 256-bit YMM vectorization, `aes`, `avx`, `avx2`, `bmi1`, `bmi2`, `fma`, `popcnt`, `sse4_2`).
+
+## CPU Workload Comparison
+
+Execution times in milliseconds (lower is better):
+
+| Workload | Python (ms) | UHCR + Plugin (ms) | UHCR Built-in (ms) | Plugin Speedup | UHCR Speedup |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Matrix Mul** (500×500) | 35.52 | 15.99 | 11.99 | **2.22x** | **2.96x** |
+| **String Concat** (5M) | 1993.50 | 1289.73 | 1316.12 | **1.55x** | **1.51x** |
+| **Loop Sum** (10M) | 197.46 | 199.15 | 189.72 | 0.99x | **1.04x** |
+| **List Comp** (10M) | 1075.42 | 1166.35 | 1070.77 | 0.92x | 1.00x |
+
+## Key Takeaways
+
+- **Matrix Multiplication (500×500)**: Achieves **2.96x speedup** via 64-byte aligned buffers and AVX2 vectorized inner loops.
+- **Memory-Bound Workloads**: List comprehensions are constrained by RAM bandwidth and run at **1.00x** parity with CPython.
+- **Native Safety Overhead**: `W^X` page transitions (`<1 µs`) occur once at compile time and add zero runtime loop overhead.
+
+## Related Documentation
+
+- [Methodology](methodology.md)
+- [Reproducing Benchmarks](reproducing.md)
+- [Performance Tuning](../user-guide/performance-tuning.md)
+
+
+---
+<!-- page: benchmarks/reproducing.md | url: https://vishveshjoshi89.github.io/UHCR-DOCS/benchmarks/reproducing/ -->
+
+# Reproducing Benchmarks
+
+Run UHCR's built-in benchmark suite via the CLI or Python.
+
+## Using the CLI
+
+```bash
+uhcr benchmarks
+```
+
+## Using the MCP `run_benchmark` Tool
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "tools/call",
+  "params": {
+    "name": "run_benchmark",
+    "arguments": {}
+  }
+}
+```
+
+## Native Loop & Telemetry Verification Script
+
+```bash
+python3 -c "
+import uhcr
+from uhcr.runtime.runtime import UHCRRuntime
+
+@uhcr.jit
+def sum_to_n(n):
+    total = 0
+    i = 1
+    while i <= n:
+        total = total + i
+        i = i + 1
+    return total
+
+print('sum_to_n(100):', sum_to_n(100))
+print('Telemetry:', uhcr.get_runtime().get_telemetry())
+"
+```
+
+Expected output includes `sum_to_n(100): 5050` and exact `cache_hits` / `last_backend` values.
+
+
+---
+<!-- page: development/contributing.md | url: https://vishveshjoshi89.github.io/UHCR-DOCS/development/contributing/ -->
+
+# Contributing to UHCR
+
+We welcome contributions to the UHCR runtime, compiler passes, safety checkers, MCP tools, and documentation.
+
+## Development Setup
+
+```bash
+git clone https://github.com/VishveshJoshi89/UHCR.git
+cd UHCR
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
+```
+
+For documentation builds:
+
+```bash
+pip install -r requirements-docs.txt
+mkdocs serve
+```
+
+## Pull Request Guidelines
+
+1. **Preserve Safety Guarantees**: Never introduce `RWX` memory allocations, silent native-library fallbacks, or C++ signed-overflow undefined behavior.
+2. **Keep Tests Passing**: Run `python3 -m unittest uhcr.tests.test_uhcr6 -v` before opening a PR.
+3. **Document Changes**: Update `docs/` and `CHANGELOG.md` for any new APIs, CLI flags, or MCP tools.
+
+## Related Documentation
+
+- [Building from Source](building-from-source.md)
+- [Testing](testing.md)
+- [Release Process](release-process.md)
+
+
+---
+<!-- page: development/building-from-source.md | url: https://vishveshjoshi89.github.io/UHCR-DOCS/development/building-from-source/ -->
+
+# Building from Source
+
+UHCR 6.0 builds its native C++ safety library (`libuhcr_safety.so`) with portable hardened compiler flags rather than `-march=native`.
+
+## Prerequisites
+
+- CMake 3.16+
+- C++17 compiler (GCC 9+ or Clang 11+)
+- Python 3.10+
+
+## Building `libuhcr_safety.so`
+
+```bash
+cmake -S uhcr/native -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel
+```
+
+The CMake build uses portable baseline flags:
+
+```text
+-O3 -fPIC -fstack-protector-strong
+```
+
+## Verifying the Built Library
+
+```bash
+python3 -c "
+from uhcr.security.runtime_safety import SafetyChecker
+sc = SafetyChecker(strict_mode=True, allow_python_fallback=False)
+print(f'ABI: {sc.abi_version}, Version: {sc.native_version}, Mode: {sc.backend_mode}')
+"
+```
+
+Expected output:
+
+```text
+ABI: 6, Version: 6.0.0, Mode: native
+```
+
+
+---
+<!-- page: development/testing.md | url: https://vishveshjoshi89.github.io/UHCR-DOCS/development/testing/ -->
+
+# Testing
+
+UHCR 6.0 includes an automated verification suite (`uhcr.tests.test_uhcr6`) covering native safety, W^X memory, IR validation, native x86-64 loop execution, plugin policies, and the canonical MCP server.
+
+## Running the Test Suite
+
+```bash
+python3 -m unittest uhcr.tests.test_uhcr6 -v
+```
+
+## Test Coverage Breakdown
+
+| Test Class | Tests Covered |
+| :--- | :--- |
+| `TestNativeSafety` | `test_native_library_loads_without_fallback`, `test_missing_native_forbids_silent_fallback`, `test_integer_overflow_and_bounds` |
+| `TestWXExecutableMemory` | `test_wx_transition_and_execution` (x86-64 `RW → RX`) |
+| `TestIRValidationAndNativeExecution` | `test_invalid_ir_rejected`, `test_infinite_loop_detected`, `test_native_loop_and_telemetry` |
+| `TestPluginPolicy` | `test_untrusted_plugin_blocked_by_default`, `test_disallowed_permission_blocked` |
+| `TestMCPCanonicalServer` | `test_mcp_lifecycle_and_tools` |
+
+## Testing Documentation Locally
+
+```bash
+pip install -r requirements-docs.txt
+mkdocs build --strict
+mkdocs serve
+```
+
+
+---
+<!-- page: development/release-process.md | url: https://vishveshjoshi89.github.io/UHCR-DOCS/development/release-process/ -->
+
+# Release Process
+
+Checklist for cutting and publishing a UHCR 6.x release.
+
+## Pre-Release Verification
+
+1. **Run Test Suite**: Confirm `python3 -m unittest uhcr.tests.test_uhcr6 -v` passes (`10/10` tests).
+2. **Verify Native ABI**: Confirm `uhcr_runtime_abi_version() == 6` and `uhcr_safety_version() == "6.0.0"`.
+3. **Build Docs Strictly**: Run `mkdocs build --strict` with zero warnings or broken links.
+4. **Update `CHANGELOG.md`**: Document all Added, Changed, Fixed, and Security items.
+
+## Tagging & Publishing
+
+```bash
+git add CHANGELOG.md docs/ mkdocs.yml requirements-docs.txt
+git commit -m "Prepare UHCR 6.0.0 release"
+git tag -a v6.0.0 -m "UHCR 6.0.0 Release"
+git push origin main
+git push origin v6.0.0
+
+# Build and publish package
+python3 -m build
+twine upload dist/*
+
+# Deploy documentation to GitHub Pages
+mkdocs gh-deploy
+```

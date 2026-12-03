@@ -1,106 +1,92 @@
+# UHCR 6.0 Documentation
 
-<section class="hero-panel">
-  <div class="hero-copy">
-    <p class="eyebrow">High-performance Python JIT runtime for modern hardware</p>
-    <h1>UHCR</h1>
-    <p class="hero-lead">Universal Hardware-Aware Compute Runtime for Python developers. Ship faster compute with JIT compilation, hardware-aware dispatch, and powerful plugin extensibility.</p>
-    <div class="hero-actions">
-      <a class="btn btn-primary" href="#quick-start">Get Started</a>
-      <a class="btn" href="{{ '/quickstart/' | relative_url }}">Explore the docs</a>
-    </div>
-  </div>
+**Universal Hardware-Aware Compute Runtime** — a high-performance, safety-first Python JIT compiler and hardware-aware compute runtime for x86-64, AArch64, RISC-V, and CUDA accelerators.
 
-  <div class="hero-panel-card">
-    <div class="hero-panel-card-inner">
-      <h2>Ship production-ready compute on every device</h2>
-      <ul class="hero-feature-list">
-        <li><strong>Hardware-aware performance</strong> for CPUs, GPUs, and multiple ISAs</li>
-        <li><strong>Dynamic JIT compilation</strong> with backend-specific optimization</li>
-        <li><strong>Plugin architecture</strong> for custom kernels and passes</li>
-        <li><strong>Polished documentation</strong> with fast search and offline support</li>
-      </ul>
-    </div>
-  </div>
-</section>
+!!! note "UHCR 6.0 Feature Release"
+    UHCR 6.0 is a production-ready evolution of UHCR 5.3 with **zero breaking changes**. It introduces native safety guarantees (W^X memory, C++ ABI v6 integer checks), static IR validation, actual compilation telemetry, plugin permission policies, and a canonical Model Context Protocol (MCP) server for AI agents.
 
-<section class="section-surface">
-  <div class="section-grid">
-    <article class="section-card">
-      <h2>What is UHCR?</h2>
-      <p>UHCR compiles a custom intermediate representation (IR) to native machine code at runtime while selecting the optimal backend for your hardware.</p>
-      <ul>
-        <li><strong>JIT Compilation</strong> — trace Python functions and compile them to native instructions</li>
-        <li><strong>Hardware Detection</strong> — automatic CPUID, GPU discovery, and cache-aware execution</li>
-        <li><strong>Backend Flexibility</strong> — CUDA, AVX2, AVX512, and generic CPU support</li>
-      </ul>
-    </article>
+---
 
-    <article class="section-card">
-      <h2>Quick Start</h2>
-      <p>Install UHCR and run a compiled function in seconds.</p>
-      <div class="code-panel">
-        <pre><code class="language-bash">pip install uhcr</code></pre>
-      </div>
-      <div class="code-panel">
-        <pre><code class="language-python">import uhcr
+## Why UHCR 6.0?
 
+UHCR compiles Python functions and tensor operations into native machine code tailored to the host CPU or GPU, while enforcing strict memory and arithmetic safety guarantees.
+
+<div class="grid cards" markdown>
+
+-   :material-shield-check:{ .lg .middle } **Native Safety Guarantees**
+
+    ---
+
+    Enforces **W^X (`RW → RX`)** executable memory protection, **ABI v6** C++ overflow/underflow/division-by-zero checks, and **static IR validation** with infinite loop detection before codegen.
+
+    [:octicons-arrow-right-24: Safety Overview](safety/overview.md)
+
+-   :material-robot:{ .lg .middle } **Canonical MCP Integration**
+
+    ---
+
+    Built-in **JSON-RPC 2.0 MCP server** (`stdio` and `http`) lets Claude Desktop, Cursor, VS Code Copilot, and custom AI agents probe hardware, compile IR, and run benchmarks safely.
+
+    [:octicons-arrow-right-24: MCP Integration](mcp-integration/overview.md)
+
+-   :material-cpu-64-bit:{ .lg .middle } **Hardware-Aware JIT**
+
+    ---
+
+    Automatically detects CPUID features (`AVX-512`, `AVX2`, `NEON`, `RVV`) and CUDA GPUs, compiles via a target-independent IR, and reports **actual telemetry** (`cache_hits`, `last_backend`).
+
+    [:octicons-arrow-right-24: JIT Compilation](user-guide/jit-compilation.md)
+
+-   :material-puzzle:{ .lg .middle } **Sandboxed Plugin System**
+
+    ---
+
+    Extend UHCR with custom backends, kernels, and optimization passes governed by `PluginPermissionPolicy` trust boundaries.
+
+    [:octicons-arrow-right-24: Plugin Development](plugin-development/overview.md)
+
+</div>
+
+---
+
+## Quick Example
+
+```python
+import uhcr
+
+# Compile with hardware-aware JIT
 @uhcr.jit(eager=True)
-def compute(a, b):
+def weighted_sum(a, b):
     return (a + b) * 2
 
-result = compute(10, 11)
-print(result)  # 42</code></pre>
-      </div>
-    </article>
-  </div>
+result = weighted_sum(10, 20)
+print(result)  # 60
 
-  <div class="docs-grid">
-    <a class="card-link" href="{{ '/quickstart/' | relative_url }}">
-      <h3>Quick Start</h3>
-      <p>Get up and running with installation and first examples.</p>
-    </a>
-    <a class="card-link" href="{{ '/jit-guide/' | relative_url }}">
-      <h3>JIT Guide</h3>
-      <p>Learn how to trace and compile Python functions with UHCR.</p>
-    </a>
-    <a class="card-link" href="{{ '/api-reference/' | relative_url }}">
-      <h3>API Reference</h3>
-      <p>Browse every module, class, and supported backend API.</p>
-    </a>
-    <a class="card-link" href="{{ '/architecture/' | relative_url }}">
-      <h3>Architecture</h3>
-      <p>Explore UHCR's runtime, compiler, and storage design.</p>
-    </a>
-  </div>
-</section>
+# Inspect actual compilation telemetry (NEW in 6.0)
+rt = uhcr.get_runtime()
+telemetry = rt.get_telemetry()
+print(f"Backend: {weighted_sum._uhcr_backend}")
+print(f"Cache hits: {telemetry['cache_hits']}, misses: {telemetry['cache_misses']}")
+```
 
-<section class="section-surface alternate" id="quick-start">
-  <h2>Built for developers and hardware teams</h2>
-  <div class="feature-grid">
-    <div class="feature-block">
-      <strong>Performance-first</strong>
-      <p>Automatic backend selection and IR optimizations tuned for real workloads.</p>
-    </div>
-    <div class="feature-block">
-      <strong>Extensible</strong>
-      <p>Custom plugin support lets you extend UHCR with new backends and passes.</p>
-    </div>
-    <div class="feature-block">
-      <strong>Modern docs</strong>
-      <p>Responsive guides, search, and offline-ready content for every device.</p>
-    </div>
-    <div class="feature-block">
-      <strong>Hardware aware</strong>
-      <p>Detects CPU, GPU, and platform details to choose the best execution path.</p>
-    </div>
-  </div>
-</section>
+---
 
-<section class="section-surface footer-summary">
-  <h2>Documentation at a glance</h2>
-  <p>Browse comprehensive guides, reference material, and hardware documentation that help you build fast, reliable applications with UHCR.</p>
-  <div class="hero-actions">
-    <a class="btn btn-primary" href="{{ '/features/' | relative_url }}">Explore features</a>
-    <a class="btn" href="{{ '/plugins/' | relative_url }}">Explore plugins</a>
-  </div>
-</section>
+## What's New in UHCR 6.0
+
+| Capability | UHCR 5.3 | UHCR 6.0 |
+| :--- | :--- | :--- |
+| **Executable Memory** | RWX pages | Strict **W^X** (`RW → RX`, never RWX) |
+| **Safety Library** | Python fallback allowed silently | **ABI v6** native C++ library (`libuhcr_safety.so`), explicit fallback |
+| **IR Validation** | Minimal runtime checks | **Static CFG validator** (terminators, targets, div-by-zero, infinite loops) |
+| **Telemetry** | Elapsed-time heuristics | Exact `cache_hits`, `cache_misses`, `last_backend`, `_uhcr_backend` |
+| **Plugins** | Unrestricted loading | **`PluginPermissionPolicy`** (`allow_untrusted=False` default) |
+| **MCP Server** | Experimental / multiple drafts | **Canonical `MCPServer` v6.0.0** (`stdio` + `http` + bearer auth) |
+
+---
+
+## Next Steps
+
+- **New to UHCR?** Follow the [Installation](getting-started/installation.md) and [Quick Start](getting-started/quick-start.md) guides.
+- **Upgrading from 5.3?** Read the [Migration Guide](migration/from-5.3.md) — your existing 5.3 code continues to work out of the box.
+- **Integrating AI Agents?** Jump to [MCP Getting Started](mcp-integration/getting-started.md).
+- **Reviewing Security?** Explore [Safety Guarantees](safety/overview.md) and [Known Limitations](safety/limitations.md).
