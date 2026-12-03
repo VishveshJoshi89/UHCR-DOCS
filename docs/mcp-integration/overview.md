@@ -44,6 +44,6 @@ The following pages describe the Runtime MCP shipped in the UHCR package:
 
 ## Next steps
 
-- [Build and connect the Docs MCP](../../mcp-ts/README.md)
+- [Build and connect the Docs MCP](https://github.com/VishveshJoshi89/UHCR-DOCS/blob/uhcr_docs_v3/mcp-ts/README.md)
 - [Runtime MCP Getting Started](getting-started.md)
 - [AI Agent Integration](ai-agent-integration.md)
