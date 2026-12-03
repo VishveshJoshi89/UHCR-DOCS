@@ -1,75 +1,57 @@
 # MCP Tools Reference
 
-UHCR 6.0 registers 9 canonical tools on `MCPServer` over JSON-RPC 2.0 (`2024-11-05`).
+This page covers the two MCP servers separately. The Docs MCP and Runtime MCP expose different tool sets.
 
-## Registered Tools
+## UHCR Docs MCP — read-only tools
 
-| Tool Name | Description |
-| :--- | :--- |
-| `detect_hardware` | Returns `HardwareProfile` (architecture, CPUID/SIMD features, CUDA availability, core count). |
-| `list_backends` | Lists available execution backends (`cuda`, `cpu_avx512`, `cpu_avx2`, `cpu_generic`, etc.). |
-| `compile_ir` | Compiles an IR function specification, runs `validate_ir()`, and returns `backend_used`, `compile_time_ms`, and exact `cache_hit`. |
-| `run_benchmark` | Executes a hardware-aware benchmark suite and returns timing results. |
-| `load_plugin` | Loads a plugin directory subject to `PluginPermissionPolicy` (`allow_untrusted=False` by default). |
-| `get_runtime_telemetry` | Returns actual `cache_hits`, `cache_misses`, `last_cache_hit`, and `last_backend`. |
-| `tensor_add` | Performs element-wise tensor addition using 64-byte aligned `Tensor` buffers. |
-| `tensor_matmul` | Performs hardware-accelerated matrix multiplication on two tensors. |
-| `get_performance_tips` | Returns workload-specific optimization recommendations for the detected hardware. |
+The TypeScript server in `UHCR-DOCS/mcp-ts` provides five documentation-only tools:
 
-## Example JSON-RPC 2.0 Call (`compile_ir`)
+| Tool | Description |
+| --- | --- |
+| `list_doc_pages` | Lists documentation pages, grouped by section, with titles and site URLs. |
+| `get_doc_page` | Returns the full Markdown content of a specific documentation page. |
+| `get_section` | Returns the Markdown pages belonging to one documentation section. |
+| `search_docs` | Searches the documentation corpus and returns matching snippets. |
+| `get_uhcr_overview` | Returns the UHCR documentation overview. |
 
-Request:
+These tools are read-only. They do not inspect host hardware or call the UHCR runtime.
 
-```json
-{
-  "jsonrpc": "2.0",
-  "id": 1,
-  "method": "tools/call",
-  "params": {
-    "name": "compile_ir",
-    "arguments": {
-      "function_name": "add",
-      "arg_types": ["i64", "i64"],
-      "return_type": "i64",
-      "operations": ["add"]
-    }
-  }
-}
+## UHCR Runtime MCP — runtime tools
+
+The separate server shipped inside the UHCR Python package exposes runtime-facing tools documented by the UHCR 6.0 package documentation:
+
+| Tool | Description |
+| --- | --- |
+| `detect_hardware` | Reports the detected hardware profile. |
+| `list_backends` | Lists available execution backends. |
+| `compile_ir` | Compiles an IR function specification. |
+| `run_benchmark` | Runs the runtime's benchmark suite. |
+| `load_plugin` | Loads a plugin subject to the runtime plugin permission policy. |
+| `get_runtime_telemetry` | Returns runtime cache and backend telemetry. |
+| `tensor_add` | Runs tensor addition. |
+| `tensor_matmul` | Runs tensor matrix multiplication. |
+| `get_performance_tips` | Returns workload-specific tuning suggestions. |
+
+These are Runtime MCP tools, not Docs MCP tools. Their availability and security behavior depend on the installed UHCR package version and its runtime configuration.
+
+## Example: Discovering documentation tools
+
+For the Docs MCP, connect through a compatible MCP client and call `tools/list`. The expected names are:
+
+```text
+list_doc_pages
+get_doc_page
+get_section
+search_docs
+get_uhcr_overview
 ```
 
-Response:
+## Example: Runtime telemetry
 
-```json
-{
-  "jsonrpc": "2.0",
-  "id": 1,
-  "result": {
-    "content": [
-      {
-        "type": "text",
-        "text": "{\"success\": true, \"backend_used\": \"cpu_avx2\", \"compile_time_ms\": 0.823, \"cache_hit\": false}"
-      }
-    ],
-    "isError": false
-  }
-}
-```
+Runtime MCP calls should be sent to the UHCR package's server, not to the Docs MCP. See [Runtime MCP API Reference](../api-reference/mcp-server.md) for the package-side interface.
 
-## Example: `get_runtime_telemetry`
+## Related documentation
 
-```json
-{
-  "jsonrpc": "2.0",
-  "id": 2,
-  "method": "tools/call",
-  "params": {
-    "name": "get_runtime_telemetry",
-    "arguments": {}
-  }
-}
-```
-
-## Related Documentation
-
+- [MCP Integration Overview](overview.md)
+- [MCP Integration: Getting Started](getting-started.md)
 - [AI Agent Integration](ai-agent-integration.md)
-- [MCPServer API Reference](../api-reference/mcp-server.md)
