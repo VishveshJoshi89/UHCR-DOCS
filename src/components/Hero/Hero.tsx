@@ -28,13 +28,13 @@ print(result)  # 42`;
           </p>
 
           <div className="hero-actions">
-            <Link to="/docs/quickstart" className="btn btn-primary">
+            <Link to="/docs/getting-started/quick-start" className="btn btn-primary">
               Get Started
             </Link>
             <Link to="/plugin-builder" className="btn btn-secondary">
               🔌 Build a Plugin
             </Link>
-            <Link to="/docs/guides" className="btn btn-secondary">
+            <Link to="/docs/user-guide/jit-compilation" className="btn btn-secondary">
               Explore Docs
             </Link>
           </div>

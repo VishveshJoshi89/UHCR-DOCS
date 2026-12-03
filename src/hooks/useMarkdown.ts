@@ -17,8 +17,12 @@ function toGitHubRawUrl(localPath: string): string | null {
   const branch = import.meta.env.VITE_GITHUB_BRANCH || "main";
   if (!repo) return null;
 
-  // Strip leading ./ or / and any base path prefix
-  let cleaned = localPath.replace(/^\.?\//, "");
+  // Strip Vite base path (e.g. /UHCR-DOCS/) and leading ./ or /
+  const base = import.meta.env.BASE_URL || "/";
+  let cleaned = localPath.startsWith(base)
+    ? localPath.slice(base.length)
+    : localPath;
+  cleaned = cleaned.replace(/^\.?\//, "");
 
   // The markdown files live under  public/docs/  in the repo
   // but local paths are relative to the Vite base (e.g.  /docs/foo.md)

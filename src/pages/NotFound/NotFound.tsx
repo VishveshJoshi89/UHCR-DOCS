@@ -12,7 +12,7 @@ export function NotFound() {
           <Link to="/" className="btn btn-primary">
             Go Home
           </Link>
-          <Link to="/docs/quickstart" className="btn btn-secondary">
+          <Link to="/docs/getting-started/quick-start" className="btn btn-secondary">
             View Documentation
           </Link>
         </div>
