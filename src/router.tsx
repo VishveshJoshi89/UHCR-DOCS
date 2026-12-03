@@ -3,6 +3,8 @@ import { Home } from "./pages/Home";
 import { DocPage } from "./pages/DocPage";
 import { NotFound } from "./pages/NotFound";
 import { PluginBuilder } from "./pages/PluginBuilder";
+import { IDE } from "./pages/IDE";
+import { AdminDocs } from "./pages/AdminDocs";
 import { DocsLayout } from "./layouts/DocsLayout";
 import { Header } from "./components/Header";
 
@@ -33,6 +35,24 @@ function PluginBuilderLayout() {
   );
 }
 
+function IDELayout() {
+  return (
+    <>
+      {" "}
+      <Header /> <IDE />
+    </>
+  );
+}
+
+function AdminDocsLayout() {
+  return (
+    <>
+      {" "}
+      <Header /> <AdminDocs />
+    </>
+  );
+}
+
 // 2. Changed from createBrowserRouter to createHashRouter
 const router = createHashRouter(
   [
@@ -43,6 +63,14 @@ const router = createHashRouter(
     {
       path: "/plugin-builder",
       element: <PluginBuilderLayout />,
+    },
+    {
+      path: "/ide",
+      element: <IDELayout />,
+    },
+    {
+      path: "/admin",
+      element: <AdminDocsLayout />,
     },
     {
       path: "/docs",

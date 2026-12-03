@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { useTheme } from '../../hooks/useTheme';
 import logo from '../../assets/logo.png';
+import { SearchBar } from '../SearchBar';
 import './Header.css';
 
 interface HeaderProps {
@@ -14,7 +15,7 @@ export function Header({ onMenuClick }: HeaderProps) {
     <header className="site-header">
       <div className="header-content">
         <div className="header-left">
-          <button 
+          <button
             className="mobile-menu-button"
             onClick={onMenuClick}
             aria-label="Toggle navigation menu"
@@ -23,7 +24,7 @@ export function Header({ onMenuClick }: HeaderProps) {
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
             </svg>
           </button>
-          
+
           <Link to="/" className="logo-link">
             <img src={logo} alt="UHCR Logo" className="logo" />
             <span className="logo-text">UHCR</span>
@@ -31,11 +32,18 @@ export function Header({ onMenuClick }: HeaderProps) {
         </div>
 
         <div className="header-right">
+          {/* <SearchBar /> */}
+
+          <Link to="/ide" className="plugin-builder-link">
+            ⚡
+            <span>IDE</span>
+          </Link>
+
           <Link to="/plugin-builder" className="plugin-builder-link">
-            🔌 
+            🔌
             <span>Plugin Builder</span>
           </Link>
-          
+
           <button
             className="theme-toggle"
             onClick={toggleTheme}
@@ -52,9 +60,9 @@ export function Header({ onMenuClick }: HeaderProps) {
             )}
           </button>
 
-          <a 
-            href="https://github.com/vishveshjoshi89/UHCR" 
-            target="_blank" 
+          <a
+            href="https://github.com/vishveshjoshi89/UHCR"
+            target="_blank"
             rel="noopener noreferrer"
             className="github-link"
             aria-label="View on GitHub"

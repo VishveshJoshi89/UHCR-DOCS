@@ -1,0 +1,1 @@
+export { AdminDocs } from './AdminDocs';

@@ -1,0 +1,152 @@
+site_name: UHCR Documentation
+site_description: Universal Hardware-Aware Compute Runtime
+site_author: Vishvesh Joshi
+site_url: https://vishveshjoshi89.github.io/UHCR-DOCS/
+
+repo_name: VishveshJoshi89/UHCR
+repo_url: https://github.com/VishveshJoshi89/UHCR
+edit_uri: edit/main/docs/
+
+theme:
+  name: material
+  logo: assets/logo.png
+  favicon: assets/logo.png
+  palette:
+    - scheme: default
+      primary: indigo
+      accent: deep purple
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - scheme: slate
+      primary: indigo
+      accent: deep purple
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+  features:
+    - navigation.instant
+    - navigation.instant.prefetch
+    - navigation.instant.progress
+    - navigation.tabs
+    - navigation.sections
+    - navigation.expand
+    - navigation.path
+    - navigation.footer
+    - navigation.top
+    - toc.follow
+    - search.suggest
+    - search.highlight
+    - search.share
+    - content.tabs.link
+    - content.code.copy
+    - content.code.annotate
+    - content.action.edit
+    - content.action.view
+  icon:
+    repo: fontawesome/brands/github
+
+copyright: Copyright &copy; 2026 Vishvesh Joshi
+
+extra:
+  version:
+    provider: mike
+    default: 6.0
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/VishveshJoshi89
+    - icon: fontawesome/brands/twitter
+      link: https://twitter.com/VishveshJoshi89
+
+markdown_extensions:
+  - admonition
+  - pymdownx.details
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.snippets
+  - pymdownx.tabbed:
+      alternate_style: true
+  - tables
+  - footnotes
+  - attr_list
+  - md_in_html
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
+
+plugins:
+  - search
+  - autorefs
+  - mkdocstrings:
+      handlers:
+        python:
+          options:
+            show_source: true
+            show_root_heading: true
+
+nav:
+  - Home: index.md
+  - Getting Started:
+    - Installation: getting-started/installation.md
+    - Quick Start: getting-started/quick-start.md
+    - First Program: getting-started/first-program.md
+  - User Guide:
+    - JIT Compilation: user-guide/jit-compilation.md
+    - Tensor Operations: user-guide/tensor-operations.md
+    - Hardware Detection: user-guide/hardware-detection.md
+    - Backend Selection: user-guide/backend-selection.md
+    - Performance Tuning: user-guide/performance-tuning.md
+  - Safety:
+    - Overview: safety/overview.md
+    - Memory Protection: safety/memory-protection.md
+    - Integer Checks: safety/integer-checks.md
+    - IR Validation: safety/ir-validation.md
+    - Limitations: safety/limitations.md
+  - MCP Integration:
+    - Overview: mcp-integration/overview.md
+    - Getting Started: mcp-integration/getting-started.md
+    - Tools Reference: mcp-integration/tools-reference.md
+    - AI Agent Integration: mcp-integration/ai-agent-integration.md
+    - Authentication: mcp-integration/authentication.md
+  - Plugin Development:
+    - Overview: plugin-development/overview.md
+    - Creating Plugins: plugin-development/creating-plugins.md
+    - Security Policies: plugin-development/security-policies.md
+    - Backend Plugins: plugin-development/backend-plugins.md
+    - Kernel Plugins: plugin-development/kernel-plugins.md
+  - API Reference:
+    - uhcr Module: api-reference/uhcr-module.md
+    - JIT Decorator: api-reference/jit-decorator.md
+    - Tensor API: api-reference/tensor-api.md
+    - Runtime API: api-reference/runtime-api.md
+    - IR Builder: api-reference/ir-builder.md
+    - MCP Server: api-reference/mcp-server.md
+    - CLI Commands: api-reference/cli-commands.md
+  - Architecture:
+    - Overview: architecture/overview.md
+    - IR Compiler: architecture/ir-compiler.md
+    - Backends: architecture/backends.md
+    - Memory Management: architecture/memory-management.md
+    - Safety Checkers: architecture/safety-checkers.md
+  - Migration:
+    - From UHCR 5.3: migration/from-5.3.md
+    - Breaking Changes: migration/breaking-changes.md
+  - Tutorials:
+    - Matrix Multiplication: tutorials/matrix-multiplication.md
+    - Custom Kernels: tutorials/custom-kernels.md
+    - AI Agent Workflows: tutorials/ai-agent-workflows.md
+  - Benchmarks:
+    - Methodology: benchmarks/methodology.md
+    - Results: benchmarks/results.md
+    - Reproducing: benchmarks/reproducing.md
+  - Development:
+    - Contributing: development/contributing.md
+    - Building from Source: development/building-from-source.md
+    - Testing: development/testing.md
+    - Release Process: development/release-process.md
