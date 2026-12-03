@@ -26,7 +26,7 @@ const DEFAULT_GITHUB_PAGES_URL =
 
 const LOCAL_DOCS_DIR = path.resolve(__dirname, "../../docs");
 const LOCAL_PUBLIC_DIR = path.resolve(__dirname, "../../public");
-const MCP_PROTOCOL_VERSION = "2024-11-05";
+const MCP_PROTOCOL_VERSION = "2025-11-25";
 const SERVER_NAME = "uhcr-docs-mcp";
 const SERVER_VERSION = "6.0.0";
 
@@ -194,25 +194,40 @@ async function loadDocIndex(): Promise<McpIndexPayload> {
       path.join(LOCAL_PUBLIC_DIR, "mcp-index.json"),
     ];
 
+    const localErrors: string[] = [];
     for (const candidate of localCandidates) {
-      const local = readLocalIndex(candidate);
-      if (local) {
-        return local;
+      try {
+        const local = readLocalIndex(candidate);
+        if (local) {
+          return local;
+        }
+      } catch (error) {
+        localErrors.push(candidate + ": " + (error instanceof Error ? error.message : String(error)));
       }
     }
 
     // GitHub Pages is static hosting: retrieve the generated JSON index.
     // Do not fetch a page URL as a Markdown fallback; that returns the SPA HTML.
     const indexUrl = new URL("mcp-index.json", baseUrl()).toString();
-    const response = await fetch(indexUrl, {
-      signal: AbortSignal.timeout(10_000),
-      headers: { accept: "application/json" },
-    });
+    let response: Response;
+    try {
+      response = await fetch(indexUrl, {
+        signal: AbortSignal.timeout(10_000),
+        headers: { accept: "application/json" },
+      });
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      throw new Error(
+        "Unable to reach the UHCR documentation index (" + indexUrl + "): " + detail +
+        (localErrors.length ? " Local index errors: " + localErrors.join(" | ") : ""),
+      );
+    }
 
     if (!response.ok) {
       throw new Error(
         "Unable to load UHCR documentation index (" + indexUrl + "): HTTP " +
-        response.status + ". Check that the documentation deployment published public/mcp-index.json.",
+        response.status + ". Check that the documentation deployment published public/mcp-index.json." +
+        (localErrors.length ? " Local index errors: " + localErrors.join(" | ") : ""),
       );
     }
 
@@ -717,7 +732,7 @@ function startStdioServer(): void {
       .then(() => processStdioLine(line))
       .catch((error: unknown) => {
         const message = error instanceof Error ? error.message : String(error);
-        process.stderr.write("[" + SERVER_NAME + "] " + message + "\\n");
+        process.stderr.write("[" + SERVER_NAME + "] " + message + "\n");
       });
   });
 }
