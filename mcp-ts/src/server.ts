@@ -276,6 +276,13 @@ const TOOLS = [
     description:
       "Read-only: list available UHCR documentation pages and their website URLs. " +
       "This tool does not inspect or control the local UHCR runtime.",
+    annotations: {
+      title: "List documentation pages",
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
     inputSchema: {
       type: "object",
       properties: {
@@ -292,6 +299,13 @@ const TOOLS = [
     description:
       "Read-only: retrieve the full Markdown content of one UHCR documentation page. " +
       "Use this to learn installation, APIs, examples, architecture, and integration steps.",
+    annotations: {
+      title: "Read documentation page",
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
     inputSchema: {
       type: "object",
       properties: {
@@ -308,6 +322,13 @@ const TOOLS = [
     name: "get_section",
     description:
       "Read-only: retrieve all Markdown pages in one UHCR documentation section.",
+    annotations: {
+      title: "Read documentation section",
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
     inputSchema: {
       type: "object",
       properties: {
@@ -324,6 +345,13 @@ const TOOLS = [
     name: "search_docs",
     description:
       "Read-only: search UHCR documentation for APIs, configuration options, examples, errors, or concepts.",
+    annotations: {
+      title: "Search UHCR documentation",
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
     inputSchema: {
       type: "object",
       properties: {
@@ -346,6 +374,13 @@ const TOOLS = [
     name: "get_uhcr_overview",
     description:
       "Read-only: retrieve the UHCR 6.0 overview and feature summary to orient an AI agent before implementation.",
+    annotations: {
+      title: "Get UHCR overview",
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
     inputSchema: {
       type: "object",
       properties: {},
@@ -689,7 +724,7 @@ export async function handleRequest(req: JsonRpcRequest): Promise<JsonRpcRespons
       case "server/discover":
         return rpcResult(req, requestId, {
           resultType: "complete",
-          supportedVersions: [MCP_PROTOCOL_VERSION, LEGACY_PROTOCOL_VERSION],
+          supportedVersions: [MCP_PROTOCOL_VERSION],
           capabilities: {
             tools: {},
             resources: {},
@@ -740,7 +775,11 @@ export async function handleRequest(req: JsonRpcRequest): Promise<JsonRpcRespons
       }
 
       case "tools/list":
-        return rpcResult(req, requestId, { tools: TOOLS });
+        return rpcResult(req, requestId, {
+          tools: TOOLS,
+          ttlMs: 60000,
+          cacheScope: "public",
+        });
 
       case "tools/call": {
         const name = typeof params.name === "string" ? params.name : "";
@@ -750,16 +789,28 @@ export async function handleRequest(req: JsonRpcRequest): Promise<JsonRpcRespons
       }
 
       case "resources/list":
-        return rpcResult(req, requestId, { resources: RESOURCES });
+        return rpcResult(req, requestId, {
+          resources: RESOURCES,
+          ttlMs: 60000,
+          cacheScope: "public",
+        });
 
       case "resources/read": {
         const uri = typeof params.uri === "string" ? params.uri : "";
         const result = await handleResourceRead(uri);
-        return rpcResult(req, requestId, result);
+        return rpcResult(req, requestId, {
+          ...result,
+          ttlMs: 60000,
+          cacheScope: "public",
+        });
       }
 
       case "prompts/list":
-        return rpcResult(req, requestId, { prompts: PROMPTS });
+        return rpcResult(req, requestId, {
+          prompts: PROMPTS,
+          ttlMs: 60000,
+          cacheScope: "public",
+        });
 
       case "prompts/get": {
         const name = typeof params.name === "string" ? params.name : "";
