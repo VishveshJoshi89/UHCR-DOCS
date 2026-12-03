@@ -28,7 +28,13 @@ const LOCAL_DOCS_DIR = path.resolve(__dirname, "../../docs");
 const LOCAL_PUBLIC_DIR = path.resolve(__dirname, "../../public");
 const MCP_PROTOCOL_VERSION = "2026-07-28";
 const LEGACY_PROTOCOL_VERSION = "2025-11-25";
-const LEGACY_PROTOCOL_VERSIONS = new Set(["2025-11-25"]);
+const LEGACY_PROTOCOL_VERSIONS = new Set([
+  "2025-11-25",
+  "2025-06-18",
+  "2025-03-26",
+  "2024-11-05",
+  "2024-10-07",
+]);
 const META_PROTOCOL_VERSION = "io.modelcontextprotocol/protocolVersion";
 const META_CLIENT_CAPABILITIES = "io.modelcontextprotocol/clientCapabilities";
 const META_SERVER_INFO = "io.modelcontextprotocol/serverInfo";
@@ -690,7 +696,7 @@ function validateModernRequest(req: JsonRpcRequest, id: string | number | null):
 
   if (requested !== MCP_PROTOCOL_VERSION) {
     return rpcError(id, -32022, "Unsupported protocol version.", {
-      supported: [MCP_PROTOCOL_VERSION],
+      supported: [MCP_PROTOCOL_VERSION, ...LEGACY_PROTOCOL_VERSIONS],
       requested,
     });
   }
@@ -718,6 +724,12 @@ export async function handleRequest(req: JsonRpcRequest): Promise<JsonRpcRespons
 
   const protocolError = validateModernRequest(req, requestId);
   if (protocolError) return protocolError;
+
+  const requestMeta = isRecord(params._meta) ? params._meta : {};
+  const requestProtocol = requestMeta[META_PROTOCOL_VERSION];
+  if (req.method === "ping" && requestProtocol === MCP_PROTOCOL_VERSION) {
+    return rpcError(requestId, -32601, "Method not found: 'ping' is not part of MCP 2026-07-28.");
+  }
 
   try {
     switch (req.method) {
