@@ -1,9 +1,16 @@
 #!/usr/bin/env node
 /**
- * UHCR 6.0 Documentation MCP Server (TypeScript)
+ * UHCR Documentation MCP Server
  *
- * Provides AI agents with fast JSON-RPC 2.0 (MCP 2024-11-05) access to
- * UHCR 6.0 documentation from local `docs/` or GitHub Pages `mcp-index.json`.
+ * Read-only MCP server for AI agents that need to learn how to install,
+ * configure, integrate, and develop against UHCR.
+ *
+ * This server does NOT access the host hardware, compile IR, run benchmarks,
+ * load plugins, or control the UHCR runtime. Those capabilities belong to
+ * the separate runtime MCP server shipped in the UHCR Python package.
+ *
+ * Transport: stdio only. GitHub Pages is static hosting and cannot run MCP.
+ * Protocol: MCP 2024-11-05 (legacy initialize handshake).
  */
 
 import fs from "node:fs";
@@ -16,58 +23,12 @@ const __dirname = path.dirname(__filename);
 
 const DEFAULT_GITHUB_PAGES_URL =
   process.env.UHCR_DOCS_BASE_URL ?? "https://vishveshjoshi89.github.io/UHCR-DOCS/";
-const LOCAL_DOCS_DIR = path.resolve(__dirname, "../../docs");
 
-const DOC_PAGES: readonly string[] = [
-  "index.md",
-  "getting-started/installation.md",
-  "getting-started/quick-start.md",
-  "getting-started/first-program.md",
-  "user-guide/jit-compilation.md",
-  "user-guide/tensor-operations.md",
-  "user-guide/hardware-detection.md",
-  "user-guide/backend-selection.md",
-  "user-guide/performance-tuning.md",
-  "safety/overview.md",
-  "safety/memory-protection.md",
-  "safety/integer-checks.md",
-  "safety/ir-validation.md",
-  "safety/limitations.md",
-  "mcp-integration/overview.md",
-  "mcp-integration/getting-started.md",
-  "mcp-integration/tools-reference.md",
-  "mcp-integration/ai-agent-integration.md",
-  "mcp-integration/authentication.md",
-  "plugin-development/overview.md",
-  "plugin-development/creating-plugins.md",
-  "plugin-development/security-policies.md",
-  "plugin-development/backend-plugins.md",
-  "plugin-development/kernel-plugins.md",
-  "api-reference/uhcr-module.md",
-  "api-reference/jit-decorator.md",
-  "api-reference/tensor-api.md",
-  "api-reference/runtime-api.md",
-  "api-reference/ir-builder.md",
-  "api-reference/mcp-server.md",
-  "api-reference/cli-commands.md",
-  "architecture/overview.md",
-  "architecture/ir-compiler.md",
-  "architecture/backends.md",
-  "architecture/memory-management.md",
-  "architecture/safety-checkers.md",
-  "migration/from-5.3.md",
-  "migration/breaking-changes.md",
-  "tutorials/matrix-multiplication.md",
-  "tutorials/custom-kernels.md",
-  "tutorials/ai-agent-workflows.md",
-  "benchmarks/methodology.md",
-  "benchmarks/results.md",
-  "benchmarks/reproducing.md",
-  "development/contributing.md",
-  "development/building-from-source.md",
-  "development/testing.md",
-  "development/release-process.md",
-];
+const LOCAL_DOCS_DIR = path.resolve(__dirname, "../../docs");
+const LOCAL_PUBLIC_DIR = path.resolve(__dirname, "../../public");
+const MCP_PROTOCOL_VERSION = "2024-11-05";
+const SERVER_NAME = "uhcr-docs-mcp";
+const SERVER_VERSION = "6.0.0";
 
 interface JsonRpcRequest {
   jsonrpc: "2.0";
@@ -80,367 +41,681 @@ interface JsonRpcResponse {
   jsonrpc: "2.0";
   id: string | number | null;
   result?: unknown;
-  error?: { code: number; message: string };
+  error?: { code: number; message: string; data?: unknown };
+}
+
+interface DocPage {
+  section: string;
+  title: string;
+  url?: string;
+  content: string;
 }
 
 interface McpIndexPayload {
   version: string;
   base_url: string;
   page_count: number;
-  pages: Record<string, { section: string; title: string; url: string; content: string }>;
+  pages: Record<string, DocPage>;
 }
 
-const pageCache = new Map<string, string>();
-let remoteIndexLoaded = false;
+let cachedIndex: McpIndexPayload | null = null;
+let indexLoadPromise: Promise<McpIndexPayload> | null = null;
 
-function normalizePagePath(page: string): string {
-  const cleaned = page.replace(/^\/+/, "").replace(/\.\./g, "");
-  return cleaned.endsWith(".md") ? cleaned : `${cleaned}.md`;
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function baseUrl(): string {
   return DEFAULT_GITHUB_PAGES_URL.endsWith("/")
     ? DEFAULT_GITHUB_PAGES_URL
-    : `${DEFAULT_GITHUB_PAGES_URL}/`;
+    : DEFAULT_GITHUB_PAGES_URL + "/";
 }
 
+/**
+ * Accept only safe relative Markdown paths. Do not silently rewrite traversal
+ * attempts such as ../../etc/passwd into a different page.
+ */
+function normalizePagePath(input: string): string {
+  const raw = input.trim().replace(/\\/g, "/");
+
+  if (!raw || raw.includes("\0") || raw.startsWith("/")) {
+    throw new Error("Page must be a non-empty relative Markdown path.");
+  }
+
+  const segments = raw.split("/").filter((segment) => segment !== "" && segment !== ".");
+  if (segments.some((segment) => segment === "..")) {
+    throw new Error("Parent-directory traversal is not allowed.");
+  }
+
+  const normalized = segments.join("/");
+  const page = normalized.endsWith(".md") ? normalized : normalized + ".md";
+
+  if (!page || page.length > 240 || !page.endsWith(".md")) {
+    throw new Error("Invalid documentation page path.");
+  }
+
+  return page;
+}
+
+/**
+ * The public documentation site uses React Router's HashRouter. Use its real
+ * route instead of returning directory URLs that resolve to the SPA shell.
+ */
 function toGitHubPagesUrl(page: string): string {
-  if (page === "index.md") return baseUrl();
-  return `${baseUrl()}${page.replace(/\.md$/, "/")}`;
+  if (page === "index.md") {
+    return baseUrl() + "#/docs";
+  }
+
+  const slug = page
+    .replace(/\.md$/, "")
+    .split("/")
+    .map((segment) => encodeURIComponent(segment))
+    .join("/");
+
+  return baseUrl() + "#/docs/" + slug;
 }
 
-async function ensureRemoteIndexLoaded(): Promise<void> {
-  if (remoteIndexLoaded) return;
-  remoteIndexLoaded = true;
-  try {
-    const resp = await fetch(`${baseUrl()}mcp-index.json`);
-    if (!resp.ok) return;
-    const data = (await resp.json()) as McpIndexPayload;
-    for (const [pagePath, entry] of Object.entries(data.pages ?? {})) {
-      if (entry?.content && !pageCache.has(pagePath)) {
-        pageCache.set(pagePath, entry.content);
+function validateIndex(value: unknown): McpIndexPayload {
+  if (!isRecord(value) || !isRecord(value.pages)) {
+    throw new Error("The documentation index is malformed: expected a pages object.");
+  }
+
+  const pages: Record<string, DocPage> = {};
+
+  for (const [untrustedPath, untrustedEntry] of Object.entries(value.pages)) {
+    let pagePath: string;
+    try {
+      pagePath = normalizePagePath(untrustedPath);
+    } catch {
+      // Ignore unsafe or malformed index keys; never make them addressable.
+      continue;
+    }
+
+    if (!isRecord(untrustedEntry)) {
+      continue;
+    }
+
+    const section = typeof untrustedEntry.section === "string"
+      ? untrustedEntry.section
+      : "Other";
+    const title = typeof untrustedEntry.title === "string"
+      ? untrustedEntry.title
+      : pagePath;
+    const content = typeof untrustedEntry.content === "string"
+      ? untrustedEntry.content
+      : "";
+
+    if (!content.trim()) {
+      continue;
+    }
+
+    pages[pagePath] = {
+      section,
+      title,
+      url: toGitHubPagesUrl(pagePath),
+      content,
+    };
+  }
+
+  if (Object.keys(pages).length === 0) {
+    throw new Error("The documentation index contains no readable Markdown pages.");
+  }
+
+  return {
+    version: typeof value.version === "string" ? value.version : "unknown",
+    base_url: baseUrl(),
+    page_count: Object.keys(pages).length,
+    pages,
+  };
+}
+
+function readLocalIndex(indexPath: string): McpIndexPayload | null {
+  if (!fs.existsSync(indexPath)) {
+    return null;
+  }
+
+  const raw = fs.readFileSync(indexPath, "utf8");
+  return validateIndex(JSON.parse(raw) as unknown);
+}
+
+async function loadDocIndex(): Promise<McpIndexPayload> {
+  if (cachedIndex) {
+    return cachedIndex;
+  }
+
+  if (indexLoadPromise) {
+    return indexLoadPromise;
+  }
+
+  indexLoadPromise = (async () => {
+    // Prefer generated local files when running from a documentation checkout.
+    const localCandidates = [
+      path.join(LOCAL_DOCS_DIR, "mcp-index.json"),
+      path.join(LOCAL_PUBLIC_DIR, "mcp-index.json"),
+    ];
+
+    for (const candidate of localCandidates) {
+      const local = readLocalIndex(candidate);
+      if (local) {
+        return local;
       }
     }
-  } catch {
-    // Offline or index unavailable; per-page fallback will handle errors
+
+    // GitHub Pages is static hosting: retrieve the generated JSON index.
+    // Do not fetch a page URL as a Markdown fallback; that returns the SPA HTML.
+    const indexUrl = new URL("mcp-index.json", baseUrl()).toString();
+    const response = await fetch(indexUrl, {
+      signal: AbortSignal.timeout(10_000),
+      headers: { accept: "application/json" },
+    });
+
+    if (!response.ok) {
+      throw new Error(
+        "Unable to load UHCR documentation index (" + indexUrl + "): HTTP " +
+        response.status + ". Check that the documentation deployment published public/mcp-index.json.",
+      );
+    }
+
+    const data = await response.json() as unknown;
+    return validateIndex(data);
+  })();
+
+  try {
+    cachedIndex = await indexLoadPromise;
+    return cachedIndex;
+  } finally {
+    indexLoadPromise = null;
   }
 }
 
-async function loadDocPage(page: string): Promise<string> {
-  const normalized = normalizePagePath(page);
-  const cached = pageCache.get(normalized);
-  if (cached !== undefined) return cached;
+async function getDocPage(pageInput: string): Promise<{ page: string; entry: DocPage }> {
+  const page = normalizePagePath(pageInput);
+  const index = await loadDocIndex();
+  const entry = index.pages[page];
 
-  const localPath = path.join(LOCAL_DOCS_DIR, normalized);
-  if (fs.existsSync(localPath)) {
-    const content = fs.readFileSync(localPath, "utf8");
-    pageCache.set(normalized, content);
-    return content;
+  if (!entry) {
+    throw new Error(
+      "Documentation page '" + page + "' was not found. Use list_doc_pages to see valid page paths.",
+    );
   }
 
-  await ensureRemoteIndexLoaded();
-  const fromIndex = pageCache.get(normalized);
-  if (fromIndex !== undefined) return fromIndex;
+  return { page, entry };
+}
 
-  const url = toGitHubPagesUrl(normalized);
-  const resp = await fetch(url);
-  if (!resp.ok) {
-    throw new Error(`Failed to fetch ${url}: HTTP ${resp.status}`);
-  }
-  const text = await resp.text();
-  pageCache.set(normalized, text);
-  return text;
+function textResult(text: string, isError = false) {
+  return {
+    content: [{ type: "text", text }],
+    isError,
+  };
 }
 
 const TOOLS = [
   {
     name: "list_doc_pages",
-    description: "List all available UHCR 6.0 documentation pages and their GitHub Pages URLs.",
+    description:
+      "Read-only: list available UHCR documentation pages and their website URLs. " +
+      "This tool does not inspect or control the local UHCR runtime.",
     inputSchema: {
       type: "object",
       properties: {
         section: {
           type: "string",
-          description: "Optional section prefix filter (e.g. 'safety', 'mcp-integration', 'api-reference').",
+          description: "Optional exact section filter, e.g. 'Safety', 'MCP Integration', or 'API Reference'.",
         },
       },
+      additionalProperties: false,
     },
   },
   {
     name: "get_doc_page",
-    description: "Retrieve the full Markdown content of a UHCR 6.0 documentation page.",
+    description:
+      "Read-only: retrieve the full Markdown content of one UHCR documentation page. " +
+      "Use this to learn installation, APIs, examples, architecture, and integration steps.",
     inputSchema: {
       type: "object",
       properties: {
         page: {
           type: "string",
-          description: "Relative doc path such as 'safety/memory-protection.md' or 'index.md'.",
+          description: "Relative Markdown path, e.g. 'getting-started/quick-start.md' or 'api-reference/tensor-api.md'.",
         },
       },
       required: ["page"],
+      additionalProperties: false,
     },
   },
   {
     name: "get_section",
-    description: "Retrieve all documentation pages in a given section (e.g. 'safety', 'migration', 'mcp-integration').",
+    description:
+      "Read-only: retrieve all Markdown pages in one UHCR documentation section.",
     inputSchema: {
       type: "object",
       properties: {
         section: {
           type: "string",
-          description: "Section folder name such as 'safety', 'getting-started', 'user-guide', 'api-reference'.",
+          description: "Exact documentation section, e.g. 'MCP Integration', 'Safety', or 'User Guide'.",
         },
       },
       required: ["section"],
+      additionalProperties: false,
     },
   },
   {
     name: "search_docs",
-    description: "Search across all UHCR 6.0 documentation pages for keywords or APIs.",
+    description:
+      "Read-only: search UHCR documentation for APIs, configuration options, examples, errors, or concepts.",
     inputSchema: {
       type: "object",
       properties: {
         query: {
           type: "string",
-          description: "Search term or phrase (case-insensitive).",
+          description: "Search term or phrase. Case-insensitive; 2–200 characters.",
         },
         limit: {
           type: "integer",
-          description: "Maximum number of matching pages to return (default 8).",
+          minimum: 1,
+          maximum: 20,
+          description: "Maximum number of matching pages (default 8, maximum 20).",
         },
       },
       required: ["query"],
+      additionalProperties: false,
     },
   },
   {
     name: "get_uhcr_overview",
-    description: "Get a concise summary of UHCR 6.0 capabilities, safety guarantees, MCP tools, and APIs.",
+    description:
+      "Read-only: retrieve the UHCR 6.0 overview and feature summary to orient an AI agent before implementation.",
     inputSchema: {
       type: "object",
       properties: {},
+      additionalProperties: false,
     },
   },
-];
+] as const;
 
 const RESOURCES = [
-  { uri: "uhcr://docs/index", name: "index", description: "UHCR 6.0 Home & Feature Overview", mimeType: "text/markdown" },
-  { uri: "uhcr://docs/safety", name: "safety", description: "UHCR 6.0 Safety Guarantees Overview", mimeType: "text/markdown" },
-  { uri: "uhcr://docs/mcp-integration", name: "mcp-integration", description: "UHCR 6.0 MCP Integration Overview", mimeType: "text/markdown" },
-  { uri: "uhcr://docs/api-reference", name: "api-reference", description: "UHCR 6.0 Top-Level Module API", mimeType: "text/markdown" },
-];
+  {
+    uri: "uhcr://docs/index",
+    name: "UHCR documentation overview",
+    description: "UHCR 6.0 home and feature overview.",
+    mimeType: "text/markdown",
+  },
+  {
+    uri: "uhcr://docs/safety",
+    name: "UHCR safety documentation",
+    description: "UHCR memory protection, arithmetic checks, IR validation, and limitations.",
+    mimeType: "text/markdown",
+  },
+  {
+    uri: "uhcr://docs/mcp-integration",
+    name: "UHCR MCP integration documentation",
+    description: "Explains the separate documentation MCP and runtime MCP servers.",
+    mimeType: "text/markdown",
+  },
+  {
+    uri: "uhcr://docs/api-reference",
+    name: "UHCR API reference",
+    description: "Top-level UHCR Python API documentation.",
+    mimeType: "text/markdown",
+  },
+] as const;
+
+const RESOURCE_PAGES: Record<string, string> = {
+  "uhcr://docs/index": "index.md",
+  "uhcr://docs/safety": "safety/overview.md",
+  "uhcr://docs/mcp-integration": "mcp-integration/overview.md",
+  "uhcr://docs/api-reference": "api-reference/uhcr-module.md",
+};
 
 const PROMPTS = [
   {
     name: "explain-uhcr-6",
-    description: "Summarize UHCR 6.0 architecture, W^X safety, ABI v6, and MCP capabilities.",
+    description: "Explain UHCR 6.0 architecture, APIs, safety model, and runtime capabilities from the documentation.",
     arguments: [],
   },
   {
     name: "migrate-from-5.3",
-    description: "Guide a user through upgrading UHCR 5.3 code to UHCR 6.0.",
+    description: "Guide a developer through the documented UHCR 5.3 to 6.0 migration.",
     arguments: [],
   },
   {
-    name: "setup-mcp-agent",
-    description: "Configure Claude Desktop, Cursor, or VS Code to use UHCR MCP tools.",
+    name: "setup-uhcr-mcp",
+    description: "Explain the difference between UHCR Docs MCP and UHCR Runtime MCP, then show how to connect them.",
     arguments: [],
   },
-];
+] as const;
+
+const PROMPT_PAGES: Record<string, { page: string; instruction: string }> = {
+  "explain-uhcr-6": {
+    page: "index.md",
+    instruction:
+      "Use the following UHCR documentation as the source of truth. Explain the documented architecture, APIs, safety model, supported backends, and limitations. Do not invent unsupported capabilities.",
+  },
+  "migrate-from-5.3": {
+    page: "migration/from-5.3.md",
+    instruction:
+      "Use this UHCR migration guide as the source of truth. Identify required code changes and preserve the documented compatibility notes.",
+  },
+  "setup-uhcr-mcp": {
+    page: "mcp-integration/overview.md",
+    instruction:
+      "Explain the two separate MCP servers. The Docs MCP is read-only documentation access. The Runtime MCP is part of the UHCR package and exposes runtime monitoring/compute tools. Do not describe Docs MCP as a hardware-control server.",
+  },
+};
 
 async function handleToolCall(name: string, args: Record<string, unknown>) {
+  const index = await loadDocIndex();
+
   switch (name) {
     case "list_doc_pages": {
-      const section = typeof args.section === "string" ? args.section.replace(/\/+$/, "") : "";
-      const filtered = section
-        ? DOC_PAGES.filter((p) => p.startsWith(`${section}/`))
-        : [...DOC_PAGES];
-      const payload = filtered.map((p) => ({ page: p, url: toGitHubPagesUrl(p) }));
-      return { content: [{ type: "text", text: JSON.stringify(payload, null, 2) }], isError: false };
+      const section = typeof args.section === "string" ? args.section.trim().toLowerCase() : "";
+      const entries = Object.entries(index.pages)
+        .filter(([, entry]) => !section || entry.section.toLowerCase() === section)
+        .sort(([left], [right]) => left.localeCompare(right))
+        .map(([page, entry]) => ({
+          page,
+          section: entry.section,
+          title: entry.title,
+          url: toGitHubPagesUrl(page),
+        }));
+
+      return textResult(JSON.stringify({
+        documentation_version: index.version,
+        page_count: entries.length,
+        pages: entries,
+      }, null, 2));
     }
 
     case "get_doc_page": {
-      const page = String(args.page ?? "index.md");
-      const content = await loadDocPage(page);
-      return { content: [{ type: "text", text: content }], isError: false };
+      if (typeof args.page !== "string") {
+        return textResult("The 'page' argument must be a string.", true);
+      }
+
+      const { page, entry } = await getDocPage(args.page);
+      return textResult(
+        "# " + entry.title + "\n\n<!-- Source page: " + page + " -->\n" +
+        "<!-- Website: " + toGitHubPagesUrl(page) + " -->\n\n" + entry.content,
+      );
     }
 
     case "get_section": {
-      const section = String(args.section ?? "").replace(/^\/+|\/+$/g, "");
-      const matching = DOC_PAGES.filter((p) => p.startsWith(`${section}/`));
+      if (typeof args.section !== "string" || !args.section.trim()) {
+        return textResult("The 'section' argument must be a non-empty string.", true);
+      }
+
+      const section = args.section.trim().toLowerCase();
+      const matching = Object.entries(index.pages)
+        .filter(([, entry]) => entry.section.toLowerCase() === section)
+        .sort(([left], [right]) => left.localeCompare(right));
+
       if (matching.length === 0) {
-        return {
-          content: [{ type: "text", text: `No documentation pages found for section '${section}'.` }],
-          isError: true,
-        };
+        const available = [...new Set(Object.values(index.pages).map((entry) => entry.section))].sort();
+        return textResult(
+          "No documentation section named '" + args.section + "' exists. Available sections: " +
+          available.join(", "),
+          true,
+        );
       }
-      const chunks: string[] = [];
-      for (const page of matching) {
-        const text = await loadDocPage(page);
-        chunks.push(`<!-- ${page} (${toGitHubPagesUrl(page)}) -->\n${text}`);
-      }
-      return { content: [{ type: "text", text: chunks.join("\n\n---\n\n") }], isError: false };
+
+      const chunks = matching.map(([page, entry]) =>
+        "<!-- " + page + " | " + toGitHubPagesUrl(page) + " -->\n# " +
+        entry.title + "\n\n" + entry.content,
+      );
+      return textResult(chunks.join("\n\n---\n\n"));
     }
 
     case "search_docs": {
-      const query = String(args.query ?? "").trim().toLowerCase();
-      if (!query) {
-        return { content: [{ type: "text", text: "Query must not be empty." }], isError: true };
-      }
-      const limit = typeof args.limit === "number" && args.limit > 0 ? args.limit : 8;
-      const matches: Array<{ page: string; url: string; score: number; snippet: string }> = [];
-
-      for (const page of DOC_PAGES) {
-        try {
-          const text = await loadDocPage(page);
-          const lower = text.toLowerCase();
-          const idx = lower.indexOf(query);
-          if (idx !== -1) {
-            const count = lower.split(query).length - 1;
-            const start = Math.max(0, idx - 80);
-            const end = Math.min(text.length, idx + 160);
-            const snippet = text.slice(start, end).replace(/\s+/g, " ").trim();
-            matches.push({ page, url: toGitHubPagesUrl(page), score: count, snippet });
-          }
-        } catch {
-          // Skip unavailable remote pages
-        }
+      if (typeof args.query !== "string") {
+        return textResult("The 'query' argument must be a string.", true);
       }
 
-      matches.sort((a, b) => b.score - a.score);
-      return {
-        content: [{ type: "text", text: JSON.stringify(matches.slice(0, limit), null, 2) }],
-        isError: false,
-      };
+      const query = args.query.trim().toLowerCase();
+      if (query.length < 2 || query.length > 200) {
+        return textResult("Search query must contain between 2 and 200 characters.", true);
+      }
+
+      const requestedLimit = typeof args.limit === "number" ? Math.floor(args.limit) : 8;
+      const limit = Math.min(20, Math.max(1, requestedLimit));
+      const matches: Array<{
+        page: string;
+        title: string;
+        section: string;
+        url: string;
+        occurrences: number;
+        snippet: string;
+      }> = [];
+
+      for (const [page, entry] of Object.entries(index.pages)) {
+        const lower = entry.content.toLowerCase();
+        const firstIndex = lower.indexOf(query);
+        if (firstIndex < 0) continue;
+
+        const occurrences = lower.split(query).length - 1;
+        const start = Math.max(0, firstIndex - 100);
+        const end = Math.min(entry.content.length, firstIndex + query.length + 180);
+        const snippet = entry.content.slice(start, end).replace(/\s+/g, " ").trim();
+
+        matches.push({
+          page,
+          title: entry.title,
+          section: entry.section,
+          url: toGitHubPagesUrl(page),
+          occurrences,
+          snippet,
+        });
+      }
+
+      matches.sort((left, right) =>
+        right.occurrences - left.occurrences || left.page.localeCompare(right.page),
+      );
+
+      return textResult(JSON.stringify({
+        query: args.query,
+        result_count: matches.length,
+        results: matches.slice(0, limit),
+      }, null, 2));
     }
 
     case "get_uhcr_overview": {
-      const indexText = await loadDocPage("index.md");
-      return { content: [{ type: "text", text: indexText }], isError: false };
+      const { entry } = await getDocPage("index.md");
+      return textResult(entry.content);
     }
 
     default:
-      throw new Error(`Unknown tool: ${name}`);
+      return textResult("Unknown documentation tool '" + name + "'. Use tools/list to see available tools.", true);
   }
 }
 
 async function handleResourceRead(uri: string) {
-  const map: Record<string, string> = {
-    "uhcr://docs/index": "index.md",
-    "uhcr://docs/safety": "safety/overview.md",
-    "uhcr://docs/mcp-integration": "mcp-integration/overview.md",
-    "uhcr://docs/api-reference": "api-reference/uhcr-module.md",
-  };
-  const page = map[uri];
+  const page = RESOURCE_PAGES[uri];
   if (!page) {
-    throw new Error(`Unknown resource URI: ${uri}`);
+    throw new Error("Unknown documentation resource URI: " + uri);
   }
-  const text = await loadDocPage(page);
-  return { contents: [{ uri, mimeType: "text/markdown", text }] };
+
+  const { entry } = await getDocPage(page);
+  return {
+    contents: [{
+      uri,
+      mimeType: "text/markdown",
+      text: entry.content,
+    }],
+  };
 }
 
 async function handlePromptGet(name: string) {
-  const promptPages: Record<string, { description: string; page: string; instruction: string }> = {
-    "explain-uhcr-6": {
-      description: "Explain UHCR 6.0 architecture and safety guarantees",
-      page: "index.md",
-      instruction: "Use the UHCR 6.0 documentation below to explain its architecture, W^X safety, ABI v6, and MCP tools.",
-    },
-    "migrate-from-5.3": {
-      description: "Migrate from UHCR 5.3 to 6.0",
-      page: "migration/from-5.3.md",
-      instruction: "Use this migration guide to help the user modernize UHCR 5.3 code to 6.0.",
-    },
-    "setup-mcp-agent": {
-      description: "Configure AI agents with UHCR MCP",
-      page: "mcp-integration/ai-agent-integration.md",
-      instruction: "Use this guide to configure Claude Desktop, Cursor, or VS Code with UHCR MCP.",
-    },
-  };
-  const entry = promptPages[name];
-  if (!entry) {
-    throw new Error(`Unknown prompt: ${name}`);
+  const prompt = PROMPT_PAGES[name];
+  if (!prompt) {
+    throw new Error("Unknown prompt '" + name + "'. Use prompts/list to see available prompts.");
   }
-  const docText = await loadDocPage(entry.page);
+
+  const { entry } = await getDocPage(prompt.page);
   return {
-    description: entry.description,
-    messages: [
-      {
-        role: "user",
-        content: { type: "text", text: `${entry.instruction}\n\n${docText}` },
+    description: prompt.instruction,
+    messages: [{
+      role: "user",
+      content: {
+        type: "text",
+        text: prompt.instruction + "\n\nDocumentation page: " + prompt.page + "\n\n" + entry.content,
       },
-    ],
+    }],
+  };
+}
+
+function rpcError(
+  id: string | number | null,
+  code: number,
+  message: string,
+  data?: unknown,
+): JsonRpcResponse {
+  return {
+    jsonrpc: "2.0",
+    id,
+    error: data === undefined ? { code, message } : { code, message, data },
   };
 }
 
 export async function handleRequest(req: JsonRpcRequest): Promise<JsonRpcResponse | null> {
-  const id = req.id ?? null;
-  if (req.method === "notifications/initialized") {
+  const requestId = req.id ?? null;
+  const isNotification = !Object.prototype.hasOwnProperty.call(req, "id");
+
+  if (req.method === "notifications/initialized" || isNotification) {
+    // MCP notifications are one-way. Never write a JSON-RPC response for them.
     return null;
+  }
+
+  const params = req.params ?? {};
+  if (!isRecord(params)) {
+    return rpcError(requestId, -32602, "Invalid params: params must be an object.");
   }
 
   try {
     switch (req.method) {
+      case "ping":
+        return { jsonrpc: "2.0", id: requestId, result: {} };
+
       case "initialize":
         return {
           jsonrpc: "2.0",
-          id,
+          id: requestId,
           result: {
-            protocolVersion: "2024-11-05",
+            protocolVersion: MCP_PROTOCOL_VERSION,
             capabilities: {
               tools: { listChanged: false },
               resources: { subscribe: false, listChanged: false },
               prompts: { listChanged: false },
             },
-            serverInfo: { name: "uhcr-docs-mcp", version: "6.0.0" },
+            serverInfo: {
+              name: SERVER_NAME,
+              version: SERVER_VERSION,
+            },
+            instructions:
+              "This is the UHCR documentation-only MCP server. It provides read-only documentation " +
+              "discovery, search, and retrieval. It does not monitor hardware, compile IR, run benchmarks, " +
+              "load plugins, or execute workloads. Those actions belong to the separate UHCR Runtime MCP.",
           },
         };
+
       case "tools/list":
-        return { jsonrpc: "2.0", id, result: { tools: TOOLS } };
+        return {
+          jsonrpc: "2.0",
+          id: requestId,
+          result: { tools: TOOLS },
+        };
+
       case "tools/call": {
-        const params = req.params ?? {};
-        const result = await handleToolCall(
-          String(params.name ?? ""),
-          (params.arguments as Record<string, unknown>) ?? {}
-        );
-        return { jsonrpc: "2.0", id, result };
+        const name = typeof params.name === "string" ? params.name : "";
+        const args = isRecord(params.arguments) ? params.arguments : {};
+        const result = await handleToolCall(name, args);
+        return { jsonrpc: "2.0", id: requestId, result };
       }
+
       case "resources/list":
-        return { jsonrpc: "2.0", id, result: { resources: RESOURCES } };
+        return {
+          jsonrpc: "2.0",
+          id: requestId,
+          result: { resources: RESOURCES },
+        };
+
       case "resources/read": {
-        const params = req.params ?? {};
-        const result = await handleResourceRead(String(params.uri ?? ""));
-        return { jsonrpc: "2.0", id, result };
+        const uri = typeof params.uri === "string" ? params.uri : "";
+        const result = await handleResourceRead(uri);
+        return { jsonrpc: "2.0", id: requestId, result };
       }
+
       case "prompts/list":
-        return { jsonrpc: "2.0", id, result: { prompts: PROMPTS } };
+        return {
+          jsonrpc: "2.0",
+          id: requestId,
+          result: { prompts: PROMPTS },
+        };
+
       case "prompts/get": {
-        const params = req.params ?? {};
-        const result = await handlePromptGet(String(params.name ?? ""));
-        return { jsonrpc: "2.0", id, result };
+        const name = typeof params.name === "string" ? params.name : "";
+        const result = await handlePromptGet(name);
+        return { jsonrpc: "2.0", id: requestId, result };
       }
+
       default:
-        return { jsonrpc: "2.0", id, error: { code: -32601, message: `Method not found: ${req.method}` } };
+        return rpcError(requestId, -32601, "Method not found: '" + req.method + "'.");
     }
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    return { jsonrpc: "2.0", id, error: { code: -32603, message } };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+
+    if (req.method === "tools/call") {
+      return {
+        jsonrpc: "2.0",
+        id: requestId,
+        result: textResult(message, true),
+      };
+    }
+
+    return rpcError(requestId, -32603, message);
   }
 }
 
-const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
-rl.on("line", async (line: string) => {
+async function processStdioLine(line: string): Promise<void> {
   const trimmed = line.trim();
   if (!trimmed) return;
+
+  let parsed: unknown;
   try {
-    const req = JSON.parse(trimmed) as JsonRpcRequest;
-    const res = await handleRequest(req);
-    if (res !== null) {
-      process.stdout.write(`${JSON.stringify(res)}\n`);
-    }
-  } catch (err) {
-    const message = err instanceof Error ? err.message : "Invalid JSON";
+    parsed = JSON.parse(trimmed) as unknown;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Invalid JSON";
     process.stdout.write(
-      `${JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32700, message } })}\n`
+      JSON.stringify(rpcError(null, -32700, "Parse error: " + message)) + "\n",
     );
+    return;
   }
+
+  if (!isRecord(parsed) || parsed.jsonrpc !== "2.0" || typeof parsed.method !== "string") {
+    const id = isRecord(parsed) &&
+      (typeof parsed.id === "string" || typeof parsed.id === "number" || parsed.id === null)
+      ? parsed.id
+      : null;
+    process.stdout.write(JSON.stringify(rpcError(id, -32600, "Invalid JSON-RPC request.")) + "\n");
+    return;
+  }
+
+  const response = await handleRequest(parsed as unknown as JsonRpcRequest);
+  if (response !== null) {
+    process.stdout.write(JSON.stringify(response) + "\n");
+  }
+}
+
+const rl = readline.createInterface({
+  input: process.stdin,
+  crlfDelay: Infinity,
+});
+
+// Serialize input lines so requests cannot interleave stdout writes or race
+// the initial documentation-index load.
+let requestQueue = Promise.resolve();
+rl.on("line", (line: string) => {
+  requestQueue = requestQueue
+    .then(() => processStdioLine(line))
+    .catch((error: unknown) => {
+      const message = error instanceof Error ? error.message : String(error);
+      process.stderr.write("[" + SERVER_NAME + "] " + message + "\n");
+    });
 });
