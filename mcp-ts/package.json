@@ -1,21 +1,28 @@
 {
   "name": "uhcr-docs-mcp",
   "version": "6.0.0",
-  "description": "TypeScript MCP server for fast AI-agent access to UHCR 6.0 documentation (local or GitHub Pages)",
+  "private": true,
+  "description": "Read-only MCP server for UHCR documentation and implementation guidance",
   "type": "module",
   "main": "dist/server.js",
   "bin": {
     "uhcr-docs-mcp": "dist/server.js"
   },
   "scripts": {
-    "build": "tsc",
-    "start": "node dist/server.js"
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/server.js",
+    "test": "npm run build && node --test test/*.test.mjs"
   },
   "engines": {
-    "node": ">=18.0.0"
+    "node": ">=20.0.0"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.4.0",
+    "zod": "4.6.7"
   },
   "devDependencies": {
-    "@types/node": "^22.0.0",
-    "typescript": "^5.7.0"
+    "@modelcontextprotocol/client": "2.4.0",
+    "@types/node": "24.12.3",
+    "typescript": "6.0.2"
   }
 }
