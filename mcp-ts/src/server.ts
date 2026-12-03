@@ -71,6 +71,7 @@ interface McpIndexPayload {
 
 let cachedIndex: McpIndexPayload | null = null;
 let indexLoadPromise: Promise<McpIndexPayload> | null = null;
+let legacySessionInitialized = false;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -636,13 +637,21 @@ function validateModernRequest(req: JsonRpcRequest, id: string | number | null):
   const hasProtocolVersion = meta !== null &&
     Object.prototype.hasOwnProperty.call(meta, META_PROTOCOL_VERSION);
 
-  if (!hasProtocolVersion) {
-    // Permit legacy clients that use the initialize handshake. A modern
-    // server/discover request, however, must declare modern metadata.
-    if (req.method === "server/discover") {
-      return rpcError(id, -32602, "server/discover requires params._meta with protocolVersion and clientCapabilities.");
+  if (!meta) {
+    // Legacy RPCs are accepted only after a successful initialize handshake.
+    // Modern requests must carry the required version/capability envelope.
+    if (req.method === "server/discover" || !legacySessionInitialized) {
+      return rpcError(
+        id,
+        -32602,
+        "Request requires modern MCP _meta, or a successful legacy initialize handshake.",
+      );
     }
     return null;
+  }
+
+  if (!hasProtocolVersion) {
+    return rpcError(id, -32602, "params._meta.io.modelcontextprotocol/protocolVersion is required.");
   }
 
   const requested = meta?.[META_PROTOCOL_VERSION];
@@ -706,14 +715,19 @@ export async function handleRequest(req: JsonRpcRequest): Promise<JsonRpcRespons
 
       case "initialize": {
         const requested = typeof params.protocolVersion === "string" ? params.protocolVersion : "";
-        const protocolVersion = LEGACY_PROTOCOL_VERSIONS.has(requested)
-          ? requested
-          : LEGACY_PROTOCOL_VERSION;
+        if (!LEGACY_PROTOCOL_VERSIONS.has(requested)) {
+          return rpcError(requestId, -32022, "Unsupported protocol version", {
+            supported: [...LEGACY_PROTOCOL_VERSIONS],
+            requested,
+          });
+        }
+
+        legacySessionInitialized = true;
         return {
           jsonrpc: "2.0",
           id: requestId,
           result: {
-            protocolVersion,
+            protocolVersion: requested,
             capabilities: {
               tools: { listChanged: false },
               resources: { subscribe: false, listChanged: false },
