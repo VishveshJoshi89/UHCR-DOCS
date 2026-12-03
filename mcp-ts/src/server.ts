@@ -28,13 +28,7 @@ const LOCAL_DOCS_DIR = path.resolve(__dirname, "../../docs");
 const LOCAL_PUBLIC_DIR = path.resolve(__dirname, "../../public");
 const MCP_PROTOCOL_VERSION = "2026-07-28";
 const LEGACY_PROTOCOL_VERSION = "2025-11-25";
-const LEGACY_PROTOCOL_VERSIONS = new Set([
-  "2025-11-25",
-  "2025-06-18",
-  "2025-03-26",
-  "2024-11-05",
-  "2024-10-07",
-]);
+const LEGACY_PROTOCOL_VERSIONS = new Set(["2025-11-25"]);
 const META_PROTOCOL_VERSION = "io.modelcontextprotocol/protocolVersion";
 const META_CLIENT_CAPABILITIES = "io.modelcontextprotocol/clientCapabilities";
 const META_SERVER_INFO = "io.modelcontextprotocol/serverInfo";
@@ -695,7 +689,7 @@ export async function handleRequest(req: JsonRpcRequest): Promise<JsonRpcRespons
       case "server/discover":
         return rpcResult(req, requestId, {
           resultType: "complete",
-          supportedVersions: [MCP_PROTOCOL_VERSION],
+          supportedVersions: [MCP_PROTOCOL_VERSION, LEGACY_PROTOCOL_VERSION],
           capabilities: {
             tools: {},
             resources: {},
