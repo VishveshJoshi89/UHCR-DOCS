@@ -10,7 +10,8 @@
  * the separate runtime MCP server shipped in the UHCR Python package.
  *
  * Transport: stdio only. GitHub Pages is static hosting and cannot run MCP.
- * Protocol: MCP 2024-11-05 (legacy initialize handshake).
+ * Protocol: MCP 2026-07-28 (stateless per-request metadata), with a
+ * separately negotiated legacy initialize path for older clients.
  */
 
 import fs from "node:fs";
