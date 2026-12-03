@@ -703,19 +703,27 @@ async function processStdioLine(line: string): Promise<void> {
   }
 }
 
-const rl = readline.createInterface({
-  input: process.stdin,
-  crlfDelay: Infinity,
-});
+function startStdioServer(): void {
+  const rl = readline.createInterface({
+    input: process.stdin,
+    crlfDelay: Infinity,
+  });
 
-// Serialize input lines so requests cannot interleave stdout writes or race
-// the initial documentation-index load.
-let requestQueue = Promise.resolve();
-rl.on("line", (line: string) => {
-  requestQueue = requestQueue
-    .then(() => processStdioLine(line))
-    .catch((error: unknown) => {
-      const message = error instanceof Error ? error.message : String(error);
-      process.stderr.write("[" + SERVER_NAME + "] " + message + "\n");
-    });
-});
+  // Serialize input lines so requests cannot interleave stdout writes or race
+  // the initial documentation-index load.
+  let requestQueue = Promise.resolve();
+  rl.on("line", (line: string) => {
+    requestQueue = requestQueue
+      .then(() => processStdioLine(line))
+      .catch((error: unknown) => {
+        const message = error instanceof Error ? error.message : String(error);
+        process.stderr.write("[" + SERVER_NAME + "] " + message + "\\n");
+      });
+  });
+}
+
+// Exported request handling is import-safe for tests and in-process clients.
+// Start stdio only when this file is the executable entry point.
+if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
+  startStdioServer();
+}
