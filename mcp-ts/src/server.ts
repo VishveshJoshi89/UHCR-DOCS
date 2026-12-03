@@ -26,7 +26,18 @@ const DEFAULT_GITHUB_PAGES_URL =
 
 const LOCAL_DOCS_DIR = path.resolve(__dirname, "../../docs");
 const LOCAL_PUBLIC_DIR = path.resolve(__dirname, "../../public");
-const MCP_PROTOCOL_VERSION = "2025-11-25";
+const MCP_PROTOCOL_VERSION = "2026-07-28";
+const LEGACY_PROTOCOL_VERSION = "2025-11-25";
+const LEGACY_PROTOCOL_VERSIONS = new Set([
+  "2025-11-25",
+  "2025-06-18",
+  "2025-03-26",
+  "2024-11-05",
+  "2024-10-07",
+]);
+const META_PROTOCOL_VERSION = "io.modelcontextprotocol/protocolVersion";
+const META_CLIENT_CAPABILITIES = "io.modelcontextprotocol/clientCapabilities";
+const META_SERVER_INFO = "io.modelcontextprotocol/serverInfo";
 const SERVER_NAME = "uhcr-docs-mcp";
 const SERVER_VERSION = "6.0.0";
 
@@ -589,6 +600,64 @@ function rpcError(
   };
 }
 
+function rpcResult(
+  req: JsonRpcRequest,
+  id: string | number | null,
+  result: Record<string, unknown>,
+): JsonRpcResponse {
+  const params = req.params ?? {};
+  const meta = isRecord(params._meta) ? params._meta : {};
+  const protocolVersion = meta[META_PROTOCOL_VERSION];
+
+  // Modern MCP responses identify the server in result._meta. Legacy
+  // initialize-era clients continue to receive the original response shape.
+  if (protocolVersion === MCP_PROTOCOL_VERSION) {
+    result._meta = {
+      ...(isRecord(result._meta) ? result._meta : {}),
+      [META_SERVER_INFO]: { name: SERVER_NAME, version: SERVER_VERSION },
+    };
+  }
+
+  return { jsonrpc: "2.0", id, result };
+}
+
+function validateModernRequest(req: JsonRpcRequest, id: string | number | null): JsonRpcResponse | null {
+  // initialize is exclusively the legacy lifecycle entry point.
+  if (req.method === "initialize") return null;
+
+  const params = req.params ?? {};
+  const meta = isRecord(params._meta) ? params._meta : null;
+  const hasProtocolVersion = meta !== null &&
+    Object.prototype.hasOwnProperty.call(meta, META_PROTOCOL_VERSION);
+
+  if (!hasProtocolVersion) {
+    // Permit legacy clients that use the initialize handshake. A modern
+    // server/discover request, however, must declare modern metadata.
+    if (req.method === "server/discover") {
+      return rpcError(id, -32602, "server/discover requires params._meta with protocolVersion and clientCapabilities.");
+    }
+    return null;
+  }
+
+  const requested = meta?.[META_PROTOCOL_VERSION];
+  if (typeof requested !== "string") {
+    return rpcError(id, -32602, "params._meta.io.modelcontextprotocol/protocolVersion must be a string.");
+  }
+
+  if (requested !== MCP_PROTOCOL_VERSION) {
+    return rpcError(id, -32022, "Unsupported protocol version.", {
+      supported: [MCP_PROTOCOL_VERSION],
+      requested,
+    });
+  }
+
+  if (!isRecord(meta?.[META_CLIENT_CAPABILITIES])) {
+    return rpcError(id, -32602, "Modern MCP requests require params._meta.io.modelcontextprotocol/clientCapabilities to be an object.");
+  }
+
+  return null;
+}
+
 export async function handleRequest(req: JsonRpcRequest): Promise<JsonRpcResponse | null> {
   const requestId = req.id ?? null;
   const isNotification = !Object.prototype.hasOwnProperty.call(req, "id");
@@ -603,17 +672,42 @@ export async function handleRequest(req: JsonRpcRequest): Promise<JsonRpcRespons
     return rpcError(requestId, -32602, "Invalid params: params must be an object.");
   }
 
+  const protocolError = validateModernRequest(req, requestId);
+  if (protocolError) return protocolError;
+
   try {
     switch (req.method) {
-      case "ping":
-        return { jsonrpc: "2.0", id: requestId, result: {} };
+      case "server/discover":
+        return rpcResult(req, requestId, {
+          resultType: "complete",
+          supportedVersions: [MCP_PROTOCOL_VERSION],
+          capabilities: {
+            tools: {},
+            resources: {},
+            prompts: {},
+          },
+          instructions:
+            "Read-only UHCR documentation server. Use search_docs to locate implementation guidance, " +
+            "get_doc_page to read API/tutorial details, and list_doc_pages to explore the corpus. " +
+            "This server never monitors hardware, compiles IR, executes workloads, benchmarks, or loads plugins. " +
+            "Those actions are exposed only by the separate UHCR Runtime MCP inside the UHCR package.",
+          ttlMs: 3600000,
+          cacheScope: "public",
+        });
 
-      case "initialize":
+      case "ping":
+        return rpcResult(req, requestId, {});
+
+      case "initialize": {
+        const requested = typeof params.protocolVersion === "string" ? params.protocolVersion : "";
+        const protocolVersion = LEGACY_PROTOCOL_VERSIONS.has(requested)
+          ? requested
+          : LEGACY_PROTOCOL_VERSION;
         return {
           jsonrpc: "2.0",
           id: requestId,
           result: {
-            protocolVersion: MCP_PROTOCOL_VERSION,
+            protocolVersion,
             capabilities: {
               tools: { listChanged: false },
               resources: { subscribe: false, listChanged: false },
@@ -629,45 +723,34 @@ export async function handleRequest(req: JsonRpcRequest): Promise<JsonRpcRespons
               "load plugins, or execute workloads. Those actions belong to the separate UHCR Runtime MCP.",
           },
         };
+      }
 
       case "tools/list":
-        return {
-          jsonrpc: "2.0",
-          id: requestId,
-          result: { tools: TOOLS },
-        };
+        return rpcResult(req, requestId, { tools: TOOLS });
 
       case "tools/call": {
         const name = typeof params.name === "string" ? params.name : "";
         const args = isRecord(params.arguments) ? params.arguments : {};
         const result = await handleToolCall(name, args);
-        return { jsonrpc: "2.0", id: requestId, result };
+        return rpcResult(req, requestId, result);
       }
 
       case "resources/list":
-        return {
-          jsonrpc: "2.0",
-          id: requestId,
-          result: { resources: RESOURCES },
-        };
+        return rpcResult(req, requestId, { resources: RESOURCES });
 
       case "resources/read": {
         const uri = typeof params.uri === "string" ? params.uri : "";
         const result = await handleResourceRead(uri);
-        return { jsonrpc: "2.0", id: requestId, result };
+        return rpcResult(req, requestId, result);
       }
 
       case "prompts/list":
-        return {
-          jsonrpc: "2.0",
-          id: requestId,
-          result: { prompts: PROMPTS },
-        };
+        return rpcResult(req, requestId, { prompts: PROMPTS });
 
       case "prompts/get": {
         const name = typeof params.name === "string" ? params.name : "";
         const result = await handlePromptGet(name);
-        return { jsonrpc: "2.0", id: requestId, result };
+        return rpcResult(req, requestId, result);
       }
 
       default:
@@ -677,11 +760,7 @@ export async function handleRequest(req: JsonRpcRequest): Promise<JsonRpcRespons
     const message = error instanceof Error ? error.message : String(error);
 
     if (req.method === "tools/call") {
-      return {
-        jsonrpc: "2.0",
-        id: requestId,
-        result: textResult(message, true),
-      };
+      return rpcResult(req, requestId, textResult(message, true));
     }
 
     return rpcError(requestId, -32603, message);
