@@ -1,81 +1,77 @@
-# JIT Compilation
+# JIT compilation
 
-The `@uhcr.jit` decorator compiles Python functions into native machine code using UHCR's target-independent Intermediate Representation (IR).
+UHCR's just-in-time (JIT) frontend is the bridge between a Python function and the runtime's intermediate representation. It lets you write a function in Python, then asks whether the operations and argument types are supported by the current tracing and backend pipeline.
 
-## Basic Usage
+## What it does
 
-```python
+The public API is `uhcr.jit`, exported from `uhcr/__init__.py`. The decorator wraps the original Python function in a `JitFunction`. On a call, the wrapper identifies the argument signature, checks its compiled-function cache, and decides whether to attempt tracing and compilation.
+
+The current implementation supports a subset of scalar arithmetic, loops and selected string/list operations through its trace values and IR builder. This is not a general Python-to-machine-code compiler. Imports, dynamic object behavior, arbitrary library calls, complex control flow, and unsupported argument types may not be traceable.
+
+## Lazy and eager compilation
+
+~~~python
 import uhcr
 
 @uhcr.jit
-def dot_step(a, b, acc):
-    return acc + a * b
+def sum_pair(left, right):
+    return left + right
 
-print(dot_step(3, 4, 10))  # 22
-```
+@uhcr.jit(eager=True, verbose=True)
+def weighted_sum(left, right):
+    return (left + right) * 2
 
-By default, `@uhcr.jit` compiles lazily on the first call. Use `eager=True` to compile immediately at decoration time.
+print(sum_pair(2, 3))
+print(weighted_sum(10, 11))
+~~~
 
-!!! tip "Performance Tip"
-    Use `@uhcr.jit(eager=True)` for hot functions to eliminate first-call compilation latency in request handlers or tight loops.
+| Option | Default | Current behavior |
+| :--- | :--- | :--- |
+| `eager` | `False` | Lazy mode attempts compilation after three calls; eager mode attempts on the first call |
+| `verbose` | `False` | Prints a message after a successful compilation |
 
-## Decorator Options
+The threshold comes from `uhcr/frontend/decorator.py` in the v6 source. It is an implementation detail and may change in a later release. A successful compile is cached against the argument signature; later calls with the same signature can use the cached callable.
 
-| Parameter | Type | Default | Description |
-| :--- | :--- | :--- | :--- |
-| `eager` | `bool` | `False` | Compile immediately at decoration time instead of first call. |
-| `verbose` | `bool` | `False` | Print IR lowering, optimization passes, and backend selection logs. |
-| `backend` | `str | None` | `None` | Force a specific backend (e.g., `"cpu_avx2"`, `"cpu_generic"`, `"cuda"`). |
-| `validate` | `bool` | `True` | Run static IR validation before compilation. |
+## What happens during a compile attempt?
 
-```python
-@uhcr.jit(eager=True, verbose=True, backend="cpu_avx2")
-def compute(x, y):
-    return (x + y) * (x - y)
-```
+1. The wrapper inspects the Python function and argument values.
+2. It infers UHCR IR argument and return types for the supported path.
+3. The frontend traces supported operations using `IRBuilder` and traced values.
+4. The central runtime runs its configured optimization pipeline when optimization is enabled.
+5. Backend selection chooses a registered implementation compatible with the IR and detected host.
+6. The backend returns a callable which is cached by the frontend for that signature.
 
-## Native Loop Execution (UHCR 6.0)
+The runtime also maintains an IR compilation cache. These are distinct caches: the JIT wrapper caches by call signature, while `UHCRRuntime` caches compiled IR functions using a structural hash.
 
-UHCR 6.0 fixes `Opcode.CMP` and `Opcode.LOOP` codegen on x86-64 so loops compile and execute natively in W^X memory without falling back to Python:
+## Python fallback
 
-```python
-@uhcr.jit
-def sum_to_n(n):
-    total = 0
-    i = 1
-    while i <= n:
-        total = total + i
-        i = i + 1
-    return total
+The decorator retains the original Python function. If tracing or compilation cannot produce a callable, the frontend can execute that Python function instead. This makes the decorator easier to experiment with, but it means a correct return value alone does not prove native execution happened.
 
-print(sum_to_n(100))  # 5050
-print(sum_to_n._uhcr_backend)  # e.g., "cpu_avx2" or "cpu_generic"
-```
+When you need to verify compilation:
 
-## Compilation Caching & Telemetry
+- Enable `verbose=True` and look for the successful compilation message.
+- Use a function and argument signature known to be supported.
+- Inspect the implementation and test suite for the current backend.
+- Benchmark after warm-up and include a correctness check.
 
-UHCR 6.0 caches compiled functions by **structural IR hash** and tracks exact cache hits and misses:
+There is no supported `get_telemetry()` method on the v6 `UHCRRuntime`, and the current wrapper does not promise a public `_uhcr_backend` attribute. Do not build instrumentation around those undocumented names.
 
-```python
-from uhcr.runtime.runtime import UHCRRuntime
+## Where it lives
 
-rt = UHCRRuntime()
-fn1 = rt.compile(sum_to_n)
-fn2 = rt.compile(sum_to_n)
+| File | Responsibility |
+| :--- | :--- |
+| `uhcr/frontend/decorator.py` | `JitFunction`, lazy/eager threshold, tracing entry point, fallback, per-signature cache |
+| `uhcr/compiler/ir_builder.py` | Typed IR construction |
+| `uhcr/compiler/ir.py` | IR types, values, instructions, blocks, functions |
+| `uhcr/runtime/runtime.py` | Optimization, backend selection, IR compile cache |
+| `uhcr/backends/` | Native and fallback backend implementations |
 
-telemetry = rt.get_telemetry()
-print(f"Cache hits:     {telemetry['cache_hits']}")     # 1
-print(f"Cache misses:   {telemetry['cache_misses']}")   # 1
-print(f"Last cache hit: {telemetry['last_cache_hit']}") # True
-print(f"Last backend:   {telemetry['last_backend']}")   # e.g. "cpu_avx2"
-```
+## Version context
 
-## Static IR Validation
+The current package source is labelled **6.0.0**. The files above establish what the current v6 implementation does; they do not, by themselves, establish the first release in which each JIT capability appeared. See [version history](../migration/version-history.md) for release attribution and known gaps.
 
-Before emitting machine code, `UHCRRuntime.compile()` runs `validate_ir()` (`rt.validate_before_compile = True` by default). Invalid terminators, missing branch targets, constant division by zero, and unconditional infinite loops raise `IRValidationError`. See [IR Validation](../safety/ir-validation.md).
+## When should I use JIT?
 
-## Related Documentation
+Use the JIT path when a function performs a relatively substantial supported computation, is called repeatedly, and spends enough time in compiled work to justify tracing and compilation overhead. Keep ordinary Python for I/O, orchestration, dynamic application logic, and short operations where compile overhead would dominate.
 
-- [`@uhcr.jit` API Reference](../api-reference/jit-decorator.md)
-- [Backend Selection](backend-selection.md)
-- [W^X Memory Protection](../safety/memory-protection.md)
+For a measured workflow, separate the first-call cost from steady-state timing. Read [performance tuning](performance-tuning.md) and [benchmark methodology](../benchmarks/methodology.md).

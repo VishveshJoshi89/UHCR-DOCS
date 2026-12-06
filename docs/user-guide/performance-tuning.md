@@ -1,53 +1,68 @@
-# Performance Tuning
+# Performance tuning
 
-UHCR 6.0 delivers its largest speedups on compute-bound kernels and matrix/tensor workloads while eliminating heuristic telemetry so you can measure real behavior.
+UHCR is designed to explore native execution paths, but a JIT runtime adds its own costs. Good performance work starts by identifying which part of the workload is expensive, then verifying that the intended backend actually ran.
 
-## Key Optimization Strategies
+## 1. Choose a suitable workload
 
-### 1. Use `eager=True` for Hot Functions
+A good JIT candidate usually has a measurable amount of repeated computation and a stable set of input types. A function called millions of times with the same signature is a better candidate than a short helper used once.
 
-Avoid first-call JIT compilation overhead in latency-sensitive paths:
+Keep I/O, network calls, file operations, and dynamic application orchestration in ordinary Python unless a concrete supported path exists.
 
-```python
-@uhcr.jit(eager=True)
-def hot_kernel(x, y):
-    return x * y + x
-```
+## 2. Account for tracing and compilation
 
-### 2. Maximize Cache Hits
+The current JIT frontend uses a default lazy threshold of three calls. With `eager=True`, it attempts compilation on the first call. Neither mode guarantees that compilation succeeds for arbitrary Python.
 
-UHCR caches compiled kernels by structural IR hash. Reuse compiled callables rather than dynamically reconstructing identical functions inside inner loops, and monitor `cache_hits` vs `cache_misses`:
+Measure at least two numbers separately:
 
-```python
-telemetry = uhcr.get_runtime().get_telemetry()
-total = telemetry["cache_hits"] + telemetry["cache_misses"]
-hit_rate = (telemetry["cache_hits"] / total * 100) if total else 0.0
-print(f"Cache hit rate: {hit_rate:.1f}%")
-```
+- **First-use latency:** includes tracing and possibly compilation.
+- **Steady-state latency:** repeated calls after a successful compile and cache warm-up.
 
-Target a cache hit rate above **80%** for production workloads.
+Also report end-to-end time if the real application includes data conversion, buffer allocation, or Python/native boundary costs.
 
-### 3. Batch Tensor Operations
+## 3. Reuse stable signatures
 
-Prefer vectorized `Tensor` operations (`matmul`, `+`, `*`) over element-by-element Python loops so UHCR dispatches to 64-byte aligned `AVX2`/`AVX-512` or `CUDA` kernels.
+The JIT wrapper caches compiled functions by argument signature. Avoid generating semantically identical functions repeatedly or varying argument types unnecessarily when the workload is stable.
 
-### 4. Profile Before Adding Plugins
+The runtime has its own cache for compiled IR. The current public API does not provide a supported runtime telemetry object with cache-hit counters. Use verbose JIT output, source inspection, or dedicated test instrumentation when investigating compilation.
 
-Custom plugins add a small dispatch/lookup boundary. For micro-kernels, compare built-in backends against plugin backends using `run_benchmark`.
+## 4. Batch numerical work
 
-## Benchmark Snapshot
+For tensor workloads, prefer a larger operation over many tiny Python operations where the current Tensor implementation supports it. Matrix multiplication uses a 2-D interface and can use NumPy/BLAS in auto mode for matrices meeting the current size threshold. The actual provider depends on NumPy's build and the host.
 
-Measured on Intel Core i7-7600U (`cpu_avx2` backend):
+Tensor addition is implemented for Tensor operands with matching shapes; scalar addition is not complete in the current implementation. See [tensor operations](tensor-operations.md).
 
-| Workload | Python (ms) | UHCR (ms) | Speedup |
-| :--- | :--- | :--- | :--- |
-| **Matrix Mul** (500×500) | 35.52 | 11.99 | **2.96x** |
-| **String Concat** (5M) | 1993.50 | 1316.12 | **1.51x** |
-| **Loop Sum** (10M) | 197.46 | 189.72 | **1.04x** |
-| **List Comp** (10M) | 1075.42 | 1070.77 | **1.00x** |
+## 5. Check backend and host assumptions
 
-## Related Documentation
+Record the hardware profile with benchmark output. Do not assume a feature flag means the corresponding backend emits optimized code for every operation.
 
-- [Benchmark Methodology](../benchmarks/methodology.md)
-- [Benchmark Results](../benchmarks/results.md)
-- [Matrix Multiplication Tutorial](../tutorials/matrix-multiplication.md)
+- `cpu_generic` is the baseline implementation.
+- `cpu_avx2` uses the x86-64 code generator.
+- `cpu_avx512` currently inherits the AVX2 compiler path.
+- `cuda` supports a limited set of IR patterns.
+
+See [backend selection](backend-selection.md) and [hardware detection](hardware-detection.md).
+
+## 6. Benchmark scientifically
+
+At minimum, include:
+
+- Exact UHCR commit or package version.
+- Python version, operating system, CPU and GPU details.
+- Driver/runtime versions for accelerators.
+- Input size, dtype, and workload definition.
+- Warm-up and repetition counts.
+- Median or other declared statistic.
+- Compilation-included and steady-state measurements separately.
+- A correctness comparison to the baseline.
+
+Use the same algorithm and data representation for both baseline and candidate. Compare like with like: Python loops, NumPy/BLAS, and native UHCR kernels are different execution systems and should be labelled clearly.
+
+## 7. Avoid unsupported performance claims
+
+Historical benchmark tables in the runtime README and docs use different workloads and measurement contexts. They cannot be merged into a universal UHCR speedup. In particular, a microbenchmark of a tight numeric loop does not predict application-level throughput, and a matrix operation that reaches an external BLAS provider should be labelled accordingly.
+
+See [benchmark methodology](../benchmarks/methodology.md), [results](../benchmarks/results.md), and [reproducing results](../benchmarks/reproducing.md).
+
+## Where it lives and version context
+
+JIT behavior is in `uhcr/frontend/decorator.py`; runtime caching and optimization are in `uhcr/runtime/runtime.py`; tensor operations are in `uhcr/api/tensor.py`. These details describe source version **6.0.0** and should be rechecked when upgrading.

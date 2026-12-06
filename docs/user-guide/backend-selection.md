@@ -1,62 +1,67 @@
-# Backend Selection
+# Backend selection
 
-UHCR selects the highest-priority execution backend supported by your hardware, while allowing explicit overrides for testing, reproducibility, or workload tuning.
+A backend is an implementation that translates UHCR intermediate representation into an executable path. The runtime maintains a backend registry and selects a compatible backend using the detected hardware profile and workload requirements.
 
-## Automatic Priority Order
+## Why backend selection exists
 
-When `backend=None` (default), UHCR evaluates detected capabilities in priority order:
+Different processors and accelerators expose different instruction sets and execution APIs. Keeping the choice behind a backend interface lets the frontend construct IR without hard-coding every hardware-specific detail.
 
-1. **`cuda`** — NVIDIA GPU PTX execution (when CUDA is available and workload is GPU-eligible)
-2. **`cpu_avx512`** — x86-64 AVX-512 512-bit SIMD
-3. **`cpu_avx2`** — x86-64 AVX2 256-bit SIMD
-4. **`cpu_neon`** — AArch64 NEON SIMD
-5. **`cpu_rvv`** — RISC-V Vector Extension (RVV 1.0)
-6. **`cpu_generic`** — Portable scalar/baseline CPU backend
+## How selection works
 
-## Forcing a Specific Backend
+At a high level:
 
-Pass `backend="..."` to `@uhcr.jit` or `UHCRRuntime.compile()`:
+1. Importing backend modules registers backend implementations.
+2. The runtime detects the host hardware profile.
+3. The runtime inspects the IR to determine workload requirements.
+4. The selector considers backend support and priority.
+5. The selected backend compiles the function and returns a callable.
 
-```python
-import uhcr
+The selection decision is driven by both the hardware profile and the IR. For example, a GPU being present does not mean a scalar arithmetic function will be sent to CUDA.
 
-@uhcr.jit(backend="cpu_generic")
-def portable_add(a, b):
-    return a + b
+## Backend families in the v6 source
 
-print(portable_add(5, 7))            # 12
-print(portable_add._uhcr_backend)    # "cpu_generic"
-```
+| Backend | Selection condition / role | Implementation note |
+| :--- | :--- | :--- |
+| `cpu_generic` | Baseline backend; reports support for all profiles | Uses native x86-64 scalar code generation for a subset of scalar functions when possible, otherwise has an interpreter fallback |
+| `cpu_avx2` | Requires the CPU profile to report AVX2 | Uses the x86-64 code generator and executable-memory helper |
+| `cpu_avx512` | Requires the CPU profile to report AVX-512 | Inherits compilation from the AVX2 backend in current source; treat the name as a selection label, not proof of AVX-512-specific instruction emission |
+| `cuda` | Requires CUDA availability in the GPU profile | Uses the CUDA Driver API and PTX generation for a limited set of IR patterns |
 
-## Verifying the Selected Backend (UHCR 6.0)
+Priorities and selection are source details and may evolve. Review `uhcr/backends/backend_selector.py` and each backend class in the exact commit you are running.
 
-!!! note "UHCR 6.0 Feature"
-    UHCR 6.0 records the actual backend used on every compiled function (`fn._uhcr_backend`) and in `UHCRRuntime.get_telemetry()['last_backend']`.
+## Inspect registered backends
 
-```python
-from uhcr.runtime.runtime import UHCRRuntime
+The CLI exposes a backend information option:
 
-rt = UHCRRuntime()
-compiled = rt.compile(portable_add)
-print(compiled._uhcr_backend)                 # Actual backend selected
-print(rt.get_telemetry()["last_backend"])     # Same actual backend
-```
+~~~bash
+uhcr info --backends
+~~~
 
-## Listing Available Backends
+The MCP server also has a `list_backends` tool. The exact result depends on which backend modules load successfully and which current device profile is detected.
 
-Programmatically or via MCP:
+## CUDA requirements
 
-```python
-import uhcr
+The CUDA backend loads the NVIDIA CUDA driver dynamically. To use it, the host needs a compatible NVIDIA GPU and a working driver exposing the expected CUDA driver API. The backend's current code generator targets selected operations; it is not a general Python-to-CUDA compiler.
 
-rt = uhcr.get_runtime()
-print(rt.list_backends())
-```
+The project metadata does not declare a `uhcr[cuda]` extra. A CUDA toolkit, driver, or vendor runtime must be installed separately as required by the target host.
 
-Or via the MCP `list_backends` tool. See [MCP Tools Reference](../mcp-integration/tools-reference.md).
+## Important distinction: detected, registered, selected, executed
 
-## Related Documentation
+- **Detected:** the hardware probe sees a device or feature.
+- **Registered:** a backend implementation has been imported into the registry.
+- **Selected:** the runtime's selector chooses that backend for a particular IR function.
+- **Executed:** the compiled callable actually runs successfully on that path.
 
-- [Hardware Detection](hardware-detection.md)
-- [Backend Plugins](../plugin-development/backend-plugins.md)
-- [Backends Architecture](../architecture/backends.md)
+For meaningful diagnostics, verify the entire chain. Hardware reports alone are not sufficient evidence.
+
+## Where it lives
+
+- `uhcr/backends/backend_base.py`: backend abstraction and registry.
+- `uhcr/backends/backend_selector.py`: selection helper.
+- `uhcr/backends/cpu_generic.py`, `cpu_avx2.py`, `cpu_avx512.py`: CPU implementations.
+- `uhcr/backends/cuda_backend.py`: CUDA Driver API/PTX implementation.
+- `uhcr/runtime/runtime.py`: runtime calls the selector before compilation.
+
+## Version context
+
+The backend implementations described here are present in the **6.0.0** source branch. The AVX-512 inheritance caveat and limited CUDA pattern coverage are important current limitations, not minor footnotes. See [known limitations](../safety/limitations.md) before relying on an accelerator-specific path.

@@ -1,58 +1,67 @@
-# Hardware Detection
+# Hardware detection
 
-UHCR automatically probes CPU instruction set extensions, cache topology, and GPU accelerators so compilation targets the best available hardware.
+A hardware-aware runtime needs a useful description of the machine on which it is running. UHCR exposes hardware discovery through `uhcr.detect()` and the `uhcr hw` command.
 
-## Using `uhcr.detect()`
+## Why detect hardware?
 
-```python
+A runtime can only choose a meaningful execution path when it knows which capabilities may be available. UHCR's hardware layer gathers information about the operating system, machine architecture, CPU features, GPU/compute interfaces, and memory.
+
+Hardware detection is a capability report. It is not a benchmark, a security validation, or a promise that every detected accelerator can execute every IR instruction.
+
+## Use the Python API
+
+~~~python
 import uhcr
 
-hw = uhcr.detect()
-print(f"Architecture:   {hw.arch}")
-print(f"CPU features:   {hw.cpu_features}")
-print(f"CUDA available: {hw.cuda_available}")
-print(f"Core count:     {hw.cores}")
-```
+profile = uhcr.detect()
+print(profile)
+print(profile.get_fingerprint())
+~~~
 
-`uhcr.detect()` caches the `HardwareProfile` after the first call so subsequent calls incur zero probing overhead.
+`uhcr.detect()` calls the platform detection layer and returns a `HardwareProfile`. The fingerprint is useful for recording the environment alongside benchmarks or diagnostic reports.
 
-## CLI Hardware Inspection
+## Use the command line
 
-Use `uhcr hw` to inspect the detected hardware profile from the terminal:
+~~~bash
+uhcr hw
+uhcr hw --fingerprint
+uhcr hw --json
+~~~
 
-=== "Human-Readable"
+- `uhcr hw` displays the detected hardware profile.
+- `--fingerprint` requests the compact capability fingerprint.
+- `--json` requests JSON output for scripts and diagnostic collection.
 
-    ```bash
-    uhcr hw
-    ```
+## What can be discovered?
 
-=== "JSON Output"
+The hardware package contains separate modules for CPU, GPU, platform, and memory probing. Depending on the platform and available system interfaces, discovery can include:
 
-    ```bash
-    uhcr hw --json
-    ```
+- Processor vendor/model, physical core information, and supported instruction-set flags such as AVX2 or AVX-512.
+- GPU identification and availability of compute interfaces such as CUDA, ROCm, Metal, OpenCL, or Vulkan.
+- Operating system and machine architecture.
+- Memory capacity and selected memory characteristics.
+- A stable capability fingerprint assembled from the detected profile.
 
-=== "Hardware Fingerprint"
+Some values depend on operating-system utilities or permissions. Missing data can be represented as unknown or unavailable rather than indicating that the machine has no such hardware.
 
-    ```bash
-    uhcr hw --fingerprint
-    ```
+## Detection versus execution
 
-## `HardwareProfile` Fields
+Keep these concepts separate:
 
-| Attribute | Type | Description |
+| Observation | What it means | What it does not prove |
 | :--- | :--- | :--- |
-| `arch` | `str` | Target architecture (`"x86_64"`, `"aarch64"`, `"riscv64"`). |
-| `cpu_features` | `list[str]` | Detected ISA extensions (e.g., `["avx2", "fma", "sse4_2", "popcnt"]`). |
-| `cuda_available` | `bool` | Whether a usable NVIDIA CUDA device was detected. |
-| `cores` | `int` | Logical CPU core count. |
+| CPU reports AVX2 | The processor reports AVX2 support | Every UHCR kernel is vectorized with AVX2 |
+| CPU reports AVX-512 | The processor reports one or more AVX-512 flags | The current AVX-512-labelled backend has a fully independent AVX-512 code generator |
+| GPU reports CUDA | A CUDA-capable driver/device appears available | Every UHCR operation has a CUDA implementation |
+| GPU reports Vulkan | Vulkan is visible to the discovery layer | A Vulkan execution backend is registered for normal JIT compilation |
+| Memory details are present | Platform probing returned memory information | UHCR can control all physical memory behavior |
 
-## Portable Distribution Builds (UHCR 6.0)
+For actual dispatch behavior, read [backend selection](backend-selection.md).
 
-In UHCR 6.0, native libraries are compiled with portable baseline flags (`-O3 -fPIC -fstack-protector-strong`) rather than `-march=native`. ISA-specific dispatch happens at runtime based on `uhcr.detect()` rather than assuming build-machine instructions exist on every target host.
+## Where it lives
 
-## Related Documentation
+The detection implementation is under `uhcr/hardware/`, including platform information, CPU probing, GPU detection, and memory detection. The public entry point is `detect()` in `uhcr/__init__.py`; the CLI interface is implemented in `uhcr/cli/base.py`.
 
-- [Backend Selection](backend-selection.md)
-- [CLI Reference](../api-reference/cli-commands.md)
-- [Backends Architecture](../architecture/backends.md)
+## Version context
+
+Hardware discovery is part of the current **6.0.0** source. The exact fields and supported operating-system probes are implementation-dependent. Record the output from the machine you are evaluating instead of relying on a generic platform support list.
