@@ -1,39 +1,63 @@
-# Kernel Plugins
+# Kernel plugins
 
-Kernel plugins register optimized implementations for specific operations (such as custom matrix multiplication or fused reductions) without replacing the entire backend.
+A kernel plugin registers a named callable for use by runtime integrations. The current plugin base class provides a small registry; registering a function does not automatically replace an existing Tensor operation or add an opcode to the JIT compiler.
 
-## Manifest (`plugin.toml`)
+## 1. Implement a plugin
 
-```toml
-[plugin]
-name = "avx2_fma_kernels"
-version = "1.0.0"
-entrypoint = "avx2_fma_kernels:Avx2FmaPlugin"
-permissions = ["kernel"]
-```
+~~~python
+from uhcr.plugins.base import Plugin, get_registered_kernels
 
-## Implementing a Kernel Plugin
+class ExampleKernelPlugin(Plugin):
+    @property
+    def name(self) -> str:
+        return "example_kernel_plugin"
 
-```python
-from uhcr.plugins.base import UHCRPlugin
+    @property
+    def version(self) -> str:
+        return "0.1.0"
 
-class Avx2FmaPlugin(UHCRPlugin):
-    name = "avx2_fma_kernels"
-    version = "1.0.0"
+    def initialize(self, runtime) -> None:
+        self.register_kernel("example_identity", self.identity)
 
-    def register(self, runtime):
-        runtime.register_kernel("matmul_f32", self.matmul_f32)
+    @staticmethod
+    def identity(value):
+        return value
+~~~
 
-    def matmul_f32(self, a, b):
-        # Execute specialized kernel on 64-byte aligned Tensor buffers
-        return a.matmul(b)
-```
+## 2. Retrieve the registered function
 
-## Performance Note
+~~~python
+kernels = get_registered_kernels()
+identity = kernels["example_identity"]
+print(identity(42))
+~~~
 
-Custom kernel plugins incur a small lookup boundary compared to built-in compiler passes. Always benchmark plugin kernels against built-in backends (`uhcr.benchmarks` or MCP `run_benchmark`) to confirm a net speedup.
+The registry is maintained by uhcr/plugins/base.py. A plugin can register the callable during initialize(runtime). Package it with a plugin.toml file and load it using PluginManager; see [creating plugins](creating-plugins.md).
 
-## Related Documentation
+## 3. Define a useful kernel contract
 
-- [Custom Kernels Tutorial](../tutorials/custom-kernels.md)
-- [Performance Tuning](../user-guide/performance-tuning.md)
+Document the operation's:
+
+- Input and output types, shapes, and dtypes.
+- Required buffer alignment and memory ownership.
+- Whether inputs are mutated.
+- Supported host architectures and backend requirements.
+- Error behavior for unsupported dimensions or values.
+- Correctness tests and benchmark methodology.
+
+Avoid reaching into private Tensor fields unless the plugin is pinned to a known compatible source revision. Passing raw addresses into native code creates buffer-lifetime and bounds responsibilities for the extension author.
+
+## What kernel registration does not do
+
+- It does not automatically insert the function into the JIT frontend.
+- It does not automatically add a Tensor method or IR opcode.
+- It does not automatically route a built-in operation through the kernel.
+- It does not sandbox the plugin.
+
+An integration must explicitly look up and call the registered function. Registered kernels are shared in-process Python callables.
+
+## Where it lives and version context
+
+The Plugin base class and global kernel registry are implemented in uhcr/plugins/base.py. The interface is present in the source labelled **6.0.0**. This states the current implementation; it does not claim that kernel plugins first appeared in this release.
+
+Read [plugin security](security-policies.md) before loading extensions from other people.
