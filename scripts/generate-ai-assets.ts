@@ -59,10 +59,10 @@ function parseNav(mkdocsText: string): NavEntry[] {
 
 function pageUrl(relPath: string): string {
   if (relPath === "index.md") {
-    return BASE_URL;
+    return `${BASE_URL}#/docs`;
   }
   const withoutExt = relPath.endsWith(".md") ? relPath.slice(0, -3) : relPath;
-  return `${BASE_URL}${withoutExt}/`;
+  return `${BASE_URL}#/docs/${withoutExt}`;
 }
 
 function extractTitle(mdText: string, fallback: string): string {
@@ -145,9 +145,7 @@ function generateAssets(entries: NavEntry[]): void {
   const llmsLines: string[] = [
     "# UHCR 6.0 Documentation (llms.txt)",
     "",
-    "> Universal Hardware-Aware Compute Runtime (UHCR 6.0) — a high-performance, " +
-      "safety-first Python JIT compiler and hardware-aware compute runtime for x86-64, " +
-      "AArch64, RISC-V, and CUDA accelerators.",
+    "> Universal Hardware-Aware Compute Runtime (UHCR) — a Python-facing JIT and hardware-aware compute runtime. See each page for verified backend support and platform limitations.",
     "",
     `- Base URL: ${BASE_URL}`,
     "- Full Corpus: https://vishveshjoshi89.github.io/UHCR-DOCS/llms-full.txt",
