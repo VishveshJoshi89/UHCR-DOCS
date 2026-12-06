@@ -1,45 +1,82 @@
-# `IRBuilder` API Reference
+# IRBuilder API reference
 
-Programmatic construction of target-independent UHCR Intermediate Representation (IR) modules.
+`IRBuilder` constructs UHCR's typed intermediate representation (IR). Use it when you need to create a function explicitly rather than relying on the JIT frontend to trace a Python function.
 
 ## Import
 
-```python
+~~~python
 from uhcr.compiler.ir import Type
 from uhcr.compiler.ir_builder import IRBuilder
-```
+~~~
 
-## Core Methods
+## Construction flow
 
-- **`new_module()`**: Initializes a new IR module.
-- **`new_function(name: str, arg_types: list[Type], return_type: Type)`**: Declares an IR function.
-- **`create_block(label: str)`** *(on function)*: Creates a basic block.
-- **`set_block(block)`**: Sets the active insertion block.
-- **`add(a, b)`**, **`sub(a, b)`**, **`mul(a, b)`**, **`div(a, b)`**: Arithmetic IR instructions.
-- **`cmp(op, a, b)`**: Comparison instruction (`Opcode.CMP`, materialized via `setcc` on x86-64).
-- **`br(cond, true_label, false_label)`**, **`jmp(label)`**, **`ret(val)`**: Control-flow terminators.
+1. Create an `IRBuilder`.
+2. Initialize a module.
+3. Declare a function with argument and return types.
+4. Create a basic block on the function and set it as the active block.
+5. Emit instructions.
+6. End the block with a terminator such as `ret()`.
+7. Call the standalone validator explicitly when you need structural diagnostics.
 
-## Example
+## Build and compile an addition function
 
-```python
+~~~python
 from uhcr.compiler.ir import Type
 from uhcr.compiler.ir_builder import IRBuilder
 from uhcr.compiler.validator import validate_ir
+from uhcr.runtime.runtime import UHCRRuntime
 
 builder = IRBuilder()
-mod = builder.new_module()
-fn = builder.new_function("add_i64", [Type.I64, Type.I64], Type.I64)
-entry = fn.create_block("entry")
+module = builder.new_module()
+function = builder.new_function("add_i64", [Type.I64, Type.I64], Type.I64)
+
+entry = function.create_block("entry")
 builder.set_block(entry)
 
-a, b = fn.args
-res = builder.add(a, b)
-builder.ret(res)
+left, right = function.arguments
+result = builder.add(left, right)
+builder.ret(result)
 
-validate_ir(mod)
-```
+report = validate_ir(function)
+if not report.valid:
+    raise ValueError(report.to_dict())
 
-## Related Documentation
+compiled_add = UHCRRuntime().compile(function)
+print(compiled_add(20, 22))
+~~~
 
-- [Static IR Validation](../safety/ir-validation.md)
-- [IR Compiler Architecture](../architecture/ir-compiler.md)
+This example demonstrates the builder API. The actual compilation outcome depends on the selected backend and supported IR instructions on the host. Compare results with a known-correct implementation.
+
+## Common builder operations
+
+| Method | Purpose |
+| :--- | :--- |
+| `new_module()` | Create a new IR module |
+| `new_function(name, arg_types, return_type)` | Declare a function |
+| `set_block(block)` | Set the active basic block |
+| `add(a, b)`, `sub(a, b)`, `mul(a, b)`, `div(a, b)` | Emit arithmetic instructions |
+| `cmp(condition, a, b)` | Emit a comparison |
+| `br(condition, true_block, false_block)` | Emit conditional branch |
+| `jmp(block)` | Emit an unconditional jump |
+| `ret(value=None)` | Emit a return |
+| `load(ptr, offset, type_)`, `store(value, ptr, offset)` | Emit memory-access instructions |
+| `vload(...)`, `vstore(...)`, `vadd(...)`, `vsub(...)`, `vmul(...)`, `vdiv(...)` | Emit vector operations |
+| `loop(start, stop, step=1)` | Use the loop-building helper |
+| `phi(values, blocks, result_type)` | Emit a phi node |
+
+The builder also defines helpers for some matrix, ReLU, string, and list operations. A builder method only means the IR instruction can be constructed; it does not guarantee every backend can compile that opcode.
+
+## Type and control-flow model
+
+Types, values, functions, blocks, and instructions are defined in `uhcr/compiler/ir.py`. Branch destinations are block objects. A valid function needs properly formed blocks and terminators.
+
+Do not assume that builder methods enforce every semantic property. For generated or externally supplied IR, call `validate_ir(function)` and inspect its result.
+
+## Validation is explicit
+
+The validator in `uhcr/compiler/validator.py` is a standalone API. The current `UHCRRuntime.compile()` implementation does not invoke it automatically. See [IR validation](../safety/ir-validation.md).
+
+## Source and version
+
+Implementation: `uhcr/compiler/ir_builder.py`. This page documents the builder present in the source labelled **6.0.0**; it does not claim every method or opcode is supported by every backend.
