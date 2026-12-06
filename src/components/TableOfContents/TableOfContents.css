@@ -68,6 +68,12 @@
   border-radius: 999px;
 }
 
+@media (max-width: 1500px) {
+  .table-of-contents {
+    display: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .toc-link {
     transition: none;
