@@ -1,52 +1,50 @@
-# MCP Authentication
+# MCP authentication and network exposure
 
-When running the UHCR 6.0 MCP server over HTTP (`--transport http`), you can require bearer token authentication using the `UHCR_MCP_AUTH_TOKEN` environment variable.
+The current UHCR MCP server provides stdio and a minimal HTTP transport. Its HTTP handler does **not** implement bearer-token authentication, API keys, user identity, TLS, or per-tool authorization.
 
-## Enabling Bearer Token Authentication
+Earlier documentation described an `UHCR_MCP_AUTH_TOKEN` environment variable and HTTP 401 behavior. Those controls are not present in the inspected implementation.
 
-```bash
-export UHCR_MCP_AUTH_TOKEN="my_secret_token"
-uhcr mcp_start --transport http --port 3000
-```
+## Recommended option: stdio
 
-Or in Python:
+For a local IDE or desktop agent, prefer stdio. The client launches the UHCR process and exchanges JSON-RPC messages over its input/output streams. Use the intended virtual-environment interpreter and a trusted working directory.
 
-```python
-import os
-from uhcr.mcp import start_server
+Stdio avoids opening a network listener. The operating-system account running the process remains the security boundary.
 
-os.environ["UHCR_MCP_AUTH_TOKEN"] = "my_secret_token"
-start_server(transport="http", port=3000)
-```
+## HTTP transport: loopback
 
-## Making Authenticated Requests
+The current server defaults to host `127.0.0.1` and port `3000`. Its routes are:
 
-Include the `Authorization: Bearer <token>` header in every HTTP request:
+| Method | Path | Behavior |
+| :--- | :--- | :--- |
+| GET | `/` | Returns server information and registered tool names |
+| POST | `/mcp` | Reads a JSON-RPC request and dispatches it |
 
-```bash
-curl -X POST http://127.0.0.1:3000/ \
-  -H "Content-Type: application/json" \
-  -H "Authorization: Bearer my_secret_token" \
-  -d '{
-    "jsonrpc": "2.0",
-    "id": 1,
-    "method": "tools/call",
-    "params": {
-      "name": "detect_hardware",
-      "arguments": {}
-    }
-  }'
-```
+Start the local server:
 
-Requests missing a valid bearer token receive HTTP `401 Unauthorized`.
+~~~bash
+uhcr mcp_start --transport http --host 127.0.0.1 --port 3000
+~~~
 
-## Security Best Practices
+Do not bind the service to `0.0.0.0` or a public interface unless you provide a separately secured gateway. Setting `UHCR_MCP_AUTH_TOKEN` does not secure this server; the handler does not read that variable.
 
-1. **Always set `UHCR_MCP_AUTH_TOKEN`** when binding `--transport http` beyond `127.0.0.1` or in shared environments.
-2. **Terminate TLS** behind a reverse proxy (Nginx, Caddy, Envoy) when exposing the HTTP MCP endpoint across a network.
-3. **Keep `UHCR_MCP_ALLOW_UNTRUSTED_PLUGINS` unset** (default) so remote callers cannot load untrusted native plugins.
+## When remote access is required
 
-## Related Documentation
+Place the service behind a separately configured reverse proxy or service gateway that provides:
 
-- [Getting Started with MCP](getting-started.md)
-- [Plugin Security Policies](../plugin-development/security-policies.md)
+1. TLS termination and certificate management.
+2. Strong client authentication and authorization.
+3. Network restrictions and rate limits.
+4. Request-size and timeout limits.
+5. Logging, monitoring, and a revocation process.
+
+This gateway is an external deployment component; it is not supplied by UHCR's MCP server.
+
+## Plugin loading
+
+The MCP `load_plugin` tool is disabled unless `UHCR_ALLOW_MCP_PLUGINS=1`. When enabled, it applies a filesystem allowlist. This is not an isolation boundary; plugin code executes within the Python server process.
+
+See [plugin security](../plugin-development/security-policies.md).
+
+## Version and source
+
+The HTTP/stdio server is implemented in `uhcr/mcp/server.py`; the MCP plugin opt-in and allowlist are implemented in `uhcr/mcp/tools.py`. These observations describe source version **6.0.0**. This page does not claim built-in HTTP authentication.
