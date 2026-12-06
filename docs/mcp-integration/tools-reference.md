@@ -1,75 +1,60 @@
-# MCP Tools Reference
+# MCP tools reference
 
-UHCR 6.0 registers 9 canonical tools on `MCPServer` over JSON-RPC 2.0 (`2024-11-05`).
+The MCP server registers **nine tools** in the current source. Tool schemas are provided through `tools/list`; calls are dispatched through `tools/call`.
 
-## Registered Tools
+## Registered tools
 
-| Tool Name | Description |
-| :--- | :--- |
-| `detect_hardware` | Returns `HardwareProfile` (architecture, CPUID/SIMD features, CUDA availability, core count). |
-| `list_backends` | Lists available execution backends (`cuda`, `cpu_avx512`, `cpu_avx2`, `cpu_generic`, etc.). |
-| `compile_ir` | Compiles an IR function specification, runs `validate_ir()`, and returns `backend_used`, `compile_time_ms`, and exact `cache_hit`. |
-| `run_benchmark` | Executes a hardware-aware benchmark suite and returns timing results. |
-| `load_plugin` | Loads a plugin directory subject to `PluginPermissionPolicy` (`allow_untrusted=False` by default). |
-| `get_runtime_telemetry` | Returns actual `cache_hits`, `cache_misses`, `last_cache_hit`, and `last_backend`. |
-| `tensor_add` | Performs element-wise tensor addition using 64-byte aligned `Tensor` buffers. |
-| `tensor_matmul` | Performs hardware-accelerated matrix multiplication on two tensors. |
-| `get_performance_tips` | Returns workload-specific optimization recommendations for the detected hardware. |
+| Tool | Purpose | Notes |
+| :--- | :--- | :--- |
+| `detect_hardware` | Return the detected CPU, GPU, capability and fingerprint information | Discovery does not prove a matching execution backend is available |
+| `list_backends` | List registered backends and whether each reports support for the current profile | Support predicates can be broader than a workload's actual opcode coverage |
+| `list_plugins` | Return loaded plugin metadata and registered kernel names | This is the registered tool; there is no runtime telemetry tool |
+| `load_plugin` | Attempt to load a Python plugin file | Disabled unless `UHCR_ALLOW_MCP_PLUGINS=1`; file path must be within approved directories |
+| `compile_ir` | Build a constrained IR function from the supplied type and operation arguments, then ask the runtime to compile it | Does not establish that every IR operation or backend is supported |
+| `run_benchmark` | Run a benchmark operation using the handler's accepted arguments | Record the host and method; do not treat a single run as a portable result |
+| `tensor_add` | Invoke the tensor-add operation | Check shape and dtype assumptions |
+| `tensor_matmul` | Invoke matrix multiplication | The Tensor API can use a NumPy/BLAS route depending on backend selection and dimensions |
+| `get_performance_tips` | Return hardware-aware optimization suggestions | Advice is heuristic, not a guarantee of speedup |
 
-## Example JSON-RPC 2.0 Call (`compile_ir`)
+The source does **not** register `get_runtime_telemetry`. The current `UHCRRuntime` also does not expose the `get_telemetry()` method described in older documentation.
 
-Request:
+## JSON-RPC tool discovery
 
-```json
+~~~json
 {
   "jsonrpc": "2.0",
   "id": 1,
-  "method": "tools/call",
-  "params": {
-    "name": "compile_ir",
-    "arguments": {
-      "function_name": "add",
-      "arg_types": ["i64", "i64"],
-      "return_type": "i64",
-      "operations": ["add"]
-    }
-  }
+  "method": "tools/list",
+  "params": {}
 }
-```
+~~~
 
-Response:
+## Call a tool
 
-```json
-{
-  "jsonrpc": "2.0",
-  "id": 1,
-  "result": {
-    "content": [
-      {
-        "type": "text",
-        "text": "{\"success\": true, \"backend_used\": \"cpu_avx2\", \"compile_time_ms\": 0.823, \"cache_hit\": false}"
-      }
-    ],
-    "isError": false
-  }
-}
-```
+For example, request a hardware profile:
 
-## Example: `get_runtime_telemetry`
-
-```json
+~~~json
 {
   "jsonrpc": "2.0",
   "id": 2,
   "method": "tools/call",
   "params": {
-    "name": "get_runtime_telemetry",
+    "name": "detect_hardware",
     "arguments": {}
   }
 }
-```
+~~~
 
-## Related Documentation
+The server returns MCP tool content as text containing a JSON serialization of the handler result. Exact values depend on the host machine and loaded modules.
 
-- [AI Agent Integration](ai-agent-integration.md)
-- [MCPServer API Reference](../api-reference/mcp-server.md)
+## Transport endpoints
+
+For HTTP transport, send JSON-RPC POST requests to `/mcp`. A GET request to `/` returns server information and the current tool names. The stdio transport uses newline-delimited JSON-RPC messages.
+
+## Security boundary
+
+The `load_plugin` handler is disabled by default. When enabled, it restricts the plugin path to an approved directory, but imported Python code still runs inside the server process. Do not expose this tool to untrusted clients. The HTTP server does not implement bearer-token authentication.
+
+## Version context
+
+All nine names listed here are registered by the source labelled **6.0.0** in `uhcr/mcp/tools.py` and `uhcr/mcp/schema.py`. Re-check these registries when upgrading; they are the source of truth for the available tool names.
