@@ -58,8 +58,6 @@ export function SearchBar({ onClose }: SearchBarProps) {
     return () => window.cancelAnimationFrame(frame);
   }, [isOpen]);
 
-  useEffect(() => setSelectedIndex(0), [query]);
-
   useEffect(() => {
     if (!isOpen) return;
     const handleOutsideClick = (event: MouseEvent) => {
@@ -115,7 +113,7 @@ export function SearchBar({ onClose }: SearchBarProps) {
       <div className="search-modal" ref={modalRef} role="dialog" aria-modal="true" aria-label="Search UHCR documentation">
         <div className="search-modal-header">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
-          <input ref={inputRef} type="search" className="search-modal-input" placeholder="Search concepts, APIs, and guides…" value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={handleInputKeyDown} aria-label="Search documentation" aria-controls="search-results" />
+          <input ref={inputRef} type="search" className="search-modal-input" placeholder="Search concepts, APIs, and guides…" value={query} onChange={(event) => { setQuery(event.target.value); setSelectedIndex(0); }} onKeyDown={handleInputKeyDown} aria-label="Search documentation" aria-controls="search-results" />
           <button className="search-modal-close" type="button" onClick={closeSearch} aria-label="Close search">Esc</button>
         </div>
         <div className="search-modal-results">
