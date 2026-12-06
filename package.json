@@ -9,8 +9,7 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "docs:check": "tsc -p tsconfig.scripts.json && node node_modules/.tmp/scripts/generate-ai-assets.js --check",
-    "docs:assets": "tsc -p tsconfig.scripts.json && node node_modules/.tmp/scripts/generate-ai-assets.js",
-    "mcp:build": "tsc -p mcp-ts/tsconfig.json"
+    "docs:assets": "tsc -p tsconfig.scripts.json && node node_modules/.tmp/scripts/generate-ai-assets.js"
   },
   "dependencies": {
     "flexsearch": "^0.8.212",

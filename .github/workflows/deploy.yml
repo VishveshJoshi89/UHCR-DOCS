@@ -29,8 +29,12 @@ jobs:
       - name: Install Dependencies
         run: npm ci
 
-      - name: Validate Docs
-        run: npm run docs:check
+      - name: Validate & Generate AI Docs Assets
+        run: |
+          npm run docs:assets
+          rm -rf public/docs && mkdir -p public/docs
+          cp -r docs/* public/docs/
+          cp docs/llms.txt docs/llms-full.txt docs/mcp-index.json public/
 
       - name: Build Website
         run: npm run build
