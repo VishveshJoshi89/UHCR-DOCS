@@ -125,7 +125,8 @@ html {
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
   scroll-behavior: smooth;
-  overflow-x: hidden;
+  scroll-padding-top: calc(var(--header-height) + 1rem);
+  overflow-x: clip;
 }
 
 body {
@@ -224,18 +225,19 @@ h6 {
   margin: 0 0 0.85rem;
   font-family: var(--heading);
   font-weight: 700;
-  line-height: 1.15;
+  line-height: 1.18;
   letter-spacing: -0.03em;
   color: var(--text-primary);
   scroll-margin-top: calc(var(--header-height) + 1.5rem);
+  text-wrap: balance;
 }
 
-h1 { font-size: clamp(2.25rem, 4vw, 3.75rem); }
-h2 { font-size: clamp(1.75rem, 3vw, 2.5rem); }
-h3 { font-size: clamp(1.35rem, 2vw, 1.75rem); }
-h4 { font-size: clamp(1.1rem, 1.5vw, 1.25rem); }
+h1 { font-size: clamp(1.9rem, calc(1.55rem + 2vw), 3.2rem); }
+h2 { font-size: clamp(1.55rem, calc(1.3rem + 1.15vw), 2.35rem); }
+h3 { font-size: clamp(1.25rem, calc(1.1rem + 0.65vw), 1.8rem); }
+h4 { font-size: clamp(1.1rem, calc(1rem + 0.4vw), 1.35rem); }
 h5 { font-size: 1rem; }
-h6 { font-size: 0.95rem; text-transform: uppercase; letter-spacing: 0.08em; }
+h6 { font-size: 0.9rem; text-transform: uppercase; letter-spacing: 0.08em; }
 
 p,
 ul,
@@ -248,11 +250,11 @@ pre {
 
 ul,
 ol {
-  padding-left: 1.4rem;
+  padding-inline-start: 1.4rem;
 }
 
 li + li {
-  margin-top: 0.35rem;
+  margin-top: 0.4rem;
 }
 
 blockquote {
@@ -274,15 +276,16 @@ table {
 
 th,
 td {
-  padding: 0.875rem 1rem;
+  padding: clamp(0.6rem, 1vw, 0.875rem) clamp(0.65rem, 1.2vw, 1rem);
   border-bottom: 1px solid var(--border-color);
   text-align: left;
   vertical-align: top;
+  line-height: 1.55;
 }
 
 th {
   background: var(--bg-secondary);
-  font-weight: 600;
+  font-weight: 650;
 }
 
 tbody tr:hover {
@@ -301,6 +304,17 @@ strong {
 
 small {
   color: var(--text-tertiary);
+}
+
+@media (max-width: 480px) {
+  ul,
+  ol {
+    padding-inline-start: 1.2rem;
+  }
+
+  blockquote {
+    padding: 0.85rem 1rem;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

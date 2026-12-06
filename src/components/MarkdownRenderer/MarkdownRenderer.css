@@ -2,10 +2,12 @@
   width: 100%;
   min-width: 0;
   max-width: 100%;
-  padding: clamp(1rem, 3vw, 2rem);
+  margin: 0;
+  padding: 0;
   color: var(--text-primary);
-  font-size: clamp(1rem, calc(1rem + 0.1vw), 1.03rem);
-  line-height: 1.8;
+  font-size: clamp(1rem, calc(1rem + 0.1vw), 1.04rem);
+  line-height: 1.78;
+  overflow-wrap: break-word;
 }
 
 .markdown-content > :first-child {
@@ -21,8 +23,59 @@
   scroll-margin-top: calc(var(--header-height) + 1.5rem);
 }
 
+.markdown-content h1 {
+  margin-bottom: 1.2rem;
+}
+
+.markdown-content h2 {
+  margin-top: 2.5rem;
+  margin-bottom: 0.9rem;
+  padding-bottom: 0.45rem;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.markdown-content h3 {
+  margin-top: 1.8rem;
+  margin-bottom: 0.7rem;
+}
+
+.markdown-content h4,
+.markdown-content h5,
+.markdown-content h6 {
+  margin-top: 1.35rem;
+}
+
+.markdown-content p {
+  margin: 0 0 1.15rem;
+  line-height: 1.78;
+}
+
+.markdown-content ul,
+.markdown-content ol {
+  margin: 0 0 1.3rem;
+  padding-inline-start: 1.45rem;
+}
+
+.markdown-content li {
+  padding-inline-start: 0.15rem;
+  line-height: 1.72;
+}
+
+.markdown-content li + li {
+  margin-top: 0.45rem;
+}
+
+.markdown-content li > ul,
+.markdown-content li > ol {
+  margin-top: 0.5rem;
+  margin-bottom: 0.65rem;
+}
+
 .markdown-content img {
-  margin: 1.5rem 0;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  margin: 1.5rem auto;
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-md);
 }
@@ -30,40 +83,62 @@
 .markdown-content table {
   display: block;
   width: 100%;
+  max-width: 100%;
+  margin: 1.5rem 0;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
 }
 
+.markdown-content th,
+.markdown-content td {
+  min-width: 7rem;
+}
+
 .markdown-content pre {
+  max-width: 100%;
   overflow-x: auto;
   border-radius: var(--radius-md);
+  font-size: 0.9rem;
+  line-height: 1.65;
+  tab-size: 2;
 }
 
 .markdown-content a {
   text-decoration: underline;
+  text-decoration-thickness: 0.07em;
   text-underline-offset: 0.18em;
+  overflow-wrap: anywhere;
 }
 
-.markdown-content ul,
-.markdown-content ol {
-  padding-left: 1.4rem;
-}
-
-.markdown-content li + li {
-  margin-top: 0.35rem;
-}
-
-.markdown-content p,
-.markdown-content li {
-  line-height: 1.75;
+.markdown-content blockquote {
+  margin: 1.5rem 0;
+  line-height: 1.7;
 }
 
 .markdown-content hr {
   margin-block: 2rem;
 }
 
-@media (max-width: 768px) {
+.markdown-content > :last-child {
+  margin-bottom: 0;
+}
+
+@media (max-width: 600px) {
   .markdown-content {
-    padding: 1rem;
+    font-size: 1rem;
+    line-height: 1.72;
+  }
+
+  .markdown-content h2 {
+    margin-top: 2.1rem;
+  }
+
+  .markdown-content pre {
+    font-size: 0.84rem;
+    line-height: 1.6;
+  }
+
+  .markdown-content table {
+    font-size: 0.9rem;
   }
 }
