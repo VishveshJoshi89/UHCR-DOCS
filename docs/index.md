@@ -87,3 +87,8 @@ Use the [benchmark methodology](benchmarks/methodology.md) and [reproduction gui
 ## Documentation convention
 
 Every feature guide aims to answer **what** the feature does, **why** it exists, **how** to use it, **where** it lives in the project, **which version** includes it, and **what it does not guarantee**. Commands and examples should be copied and tested against the named release before production use.
+
+
+## Reference and support
+
+Before choosing a deployment target, review [supported platforms and backend status](reference/supported-platforms.md). For common questions, see the [FAQ](reference/faq.md); for setup or runtime problems, use the [troubleshooting guide](reference/troubleshooting.md).

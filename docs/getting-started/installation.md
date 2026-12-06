@@ -43,6 +43,8 @@ Confirm that python --version reports Python 3.10 or newer.
 
 Install the package published under the name uhcr:
 
+Package-index publishing and the source repository can move independently. After installation, print `uhcr.__version__` and compare it with the version you intend to deploy. The source branch documented here is `uhcr-v6`; a package-index installation may not match that branch until it is published.
+
 ~~~bash
 python -m pip install uhcr
 ~~~

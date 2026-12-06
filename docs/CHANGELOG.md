@@ -1,126 +1,98 @@
-# Changelog
+# UHCR runtime source notes
 
-All notable changes to the Universal Hardware-Aware Compute Runtime (UHCR) will be documented in this file.
+This is a source-oriented summary of the implementation described by this site. It does not prove that every capability first appeared in the listed version or that a public package release was published on a particular date.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
-and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## Version identity
 
-## [6.0.0] - 2024-12-03
+The inspected runtime branch is `uhcr-v6`. Its `pyproject.toml` metadata and `uhcr.__version__` report **6.0.0**. A matching public GitHub release/tag for UHCR 6.0.0 was not independently confirmed during this documentation review. This page records features **present in the 6.0.0 source**, not a release announcement.
 
-### Added
+## Capabilities present in the 6.0.0 source
 
-#### Security & Safety
-- **W^X Executable Memory Protection**: Memory pages are now allocated as writable during code generation, then transitioned to read-execute only. Never simultaneously writable and executable.
-- **Safety ABI v6.0**: Enhanced native safety library with improved integer overflow detection and boundary checking.
-- **Plugin Security Framework**: MCP plugin loading now includes authorization controls and manifest validation.
+### Python frontend and JIT
 
-#### Compiler & Runtime
-- **Enhanced IR Validation**: Added comprehensive type safety and block validation before code generation.
-- **Real Cache Telemetry**: Compilation cache now reports actual hit/miss events instead of time-based inference.
-- **Multi-Backend Support**: Added CPU_AVX2, CPU_AVX512, and Vulkan backend options with runtime detection.
-- **Hardware Detection**: Enhanced CPU, memory, and NUMA topology reporting.
+- The public package exports `uhcr.jit`.
+- The decorator supports `eager` and `verbose`.
+- Lazy compilation is attempted after three calls by default; eager mode attempts on the first call.
+- Compiled callables are cached by argument signature.
+- Unsupported tracing paths fall back to the original Python function.
 
-#### Tensor Operations
-- **Optimized Matrix Multiplication**: Improved dispatch logic for matrix operations with configurable backend delegation.
-- **Backend Delegation**: Automatic delegation to NumPy/BLAS for large matrix operations (≥64x64) when available.
-- **Native Fallback**: Robust fallback to UHCR-native implementations when optional dependencies unavailable.
+**User impact:** supported scalar and string expressions can attempt a compiled path without manually building IR. A correct return value does not prove compilation succeeded; inspect `is_compiled` or enable verbose diagnostics.
 
-#### Observability
-- **Operation-Level Telemetry**: Backend selection now tracked per-operation, not just system-wide.
-- **Dispatch Tracing**: Added visibility into which backend (native, NumPy/BLAS, Vulkan) executed each operation.
-- **Performance Metrics**: Separated compilation time, cache lookup, and execution timing.
+**Source:** `uhcr/frontend/decorator.py`, `uhcr/__init__.py`.
 
-### Changed
+### Compiler and runtime
 
-- **MCP Server**: Enhanced JSON-RPC implementation with improved protocol compliance.
-- **Build System**: Updated CMake configuration and native library build process.
-- **Test Coverage**: Expanded test suite to 10 comprehensive tests covering JIT, safety, MCP, and tensor operations.
-- **Documentation**: Complete rewrite of technical documentation and API reference.
+- The compiler provides typed IR values, functions, basic blocks, instructions and an IR builder.
+- The runtime runs its default optimization pass sequence when `optimize` is enabled.
+- The runtime selects a compatible registered backend and caches compiled IR functions.
+- `validate_ir()` is a standalone utility; the inspected `UHCRRuntime.compile()` path does not call it automatically.
+- The runtime does not expose the previously documented `get_telemetry()` or per-call backend telemetry API.
 
-### Fixed
+**User impact:** IR provides a shared representation between frontend and backend. Users building IR directly should call the validator explicitly when its diagnostics are needed.
 
-- **Loop Benchmark**: Corrected benchmark iteration counting that previously capped at 10,000 iterations.
-- **Backend Attribution**: Fixed telemetry to accurately report which backend executed specific operations.
-- **Signed Overflow**: Addressed undefined behavior in C++ safety checker multiplication.
-- **Cache Key Generation**: Improved cache keys to include all compilation-affecting properties.
+**Source:** `uhcr/compiler/`, `uhcr/runtime/runtime.py`.
 
-### Dependencies
+### Hardware discovery and backends
 
-- **Build Requirements**: setuptools>=68, wheel, setuptools-scm>=8
-- **Optional Dependencies**:
-  - NumPy for optimized BLAS delegation (optional but recommended for large matrix operations)
-  - Vulkan SDK for GPU backend support
-  - pytest>=7.0 and related tools for development
+- Hardware discovery reports platform, CPU capabilities, GPU-interface information, memory details and a capability fingerprint.
+- The selector registers generic CPU, AVX2, AVX-512-labelled and CUDA implementations.
+- The AVX-512-labelled class inherits its compiler implementation from the AVX2 backend.
+- CUDA uses the driver API and has limited IR pattern coverage.
+- Detection of Vulkan, ROCm or Metal is not proof of a registered, selected and working backend for an operation.
 
-### Platform Support
+**User impact:** hardware detection helps explain the host; it does not promise that every workload uses an accelerator.
 
-- **Tested Platforms**: Linux x86_64 with AVX2
-- **Python Versions**: 3.10, 3.11, 3.12, 3.13, 3.14 (requires >=3.10)
-- **Architectures**: x86_64 (primary), AArch64 and RISC-V support in development
+**Source:** `uhcr/hardware/`, `uhcr/backends/`, `uhcr/runtime/runtime.py`.
 
-### Security Notes
+### Tensor and memory
 
-- MCP plugin loading now requires explicit authorization for filesystem paths.
-- Executable memory never has write and execute permissions simultaneously.
-- Native safety library provides overflow-safe arithmetic operations.
+- Tensor storage uses 64-byte-aligned buffers.
+- Tensor addition supports tensor-to-tensor element-wise addition for matching shapes.
+- Matrix multiplication supports two-dimensional tensors with compatible shapes and matching dtypes.
+- The matrix multiplication `auto` path may delegate larger matrices to NumPy; the UHCR path remains available when NumPy is unavailable.
+- Scalar tensor addition is marked unfinished in the current implementation.
+- The x86-64 executable-memory helper allocates writable pages and transitions them to read/execute before invoking generated code.
 
----
+**User impact:** the Tensor API provides convenient numeric building blocks, but operation coverage and the actual provider must be checked per workload.
 
-## [5.3.0] - 2024-11-XX
+**Source:** `uhcr/api/tensor.py`, `uhcr/api/ops.py`, `uhcr/runtime/memory_manager.py`, `uhcr/compiler/x86_64/executable_memory.py`.
 
-### Added
+### Safety utilities
 
-- Initial Python JIT decorator and frontend implementation
-- IR-based compilation with x86-64 code generation
-- Tensor operations with AlignedBuffer backing
-- MCP server with stdio and HTTP transports
-- Native C++ safety library with ctypes bindings
-- Hardware detection and profile reporting
-- Operation and compilation caching
-- Multi-ISA project direction (x86-64, AArch64, RISC-V)
+- `SafetyChecker` provides selected array-index and integer arithmetic checks.
+- A compiled native library is loaded when available; Python fallback behavior is used when it is not.
+- `validate_ir()` reports structural IR diagnostics, including malformed blocks, invalid targets and selected static hazards.
+- The validator is standalone, not an automatic proof of safety for arbitrary Python or generated code.
 
-### Known Issues in 5.3
+**User impact:** these utilities help diagnose specific classes of errors. They are not an operating-system sandbox, a memory-safe language guarantee or a substitute for isolation.
 
-- Executable memory allocated with RWX permissions (not W^X)
-- MCP plugin loading executes arbitrary Python code without restrictions
-- Cache hit detection based on time threshold instead of actual events
-- Backend selection inferred rather than directly tracked
-- Broad exception handling can hide real errors in tensor operations
-- C++ safety checker has undefined behavior in signed multiplication overflow
+**Source:** `uhcr/security/runtime_safety.py`, `uhcr/compiler/validator.py`, `uhcr/native/`.
 
----
+### Plugin system
 
-## Migration Guide: 5.3 → 6.0
+- Plugins use a `plugin.toml` manifest and an entry point.
+- The standard `PluginManager` supports discovery, load, unload and lifecycle callbacks.
+- Plugins can register backends, kernels and optimization passes.
+- Plugins are imported and executed inside the host Python process.
+- MCP plugin loading has a separate opt-in and path allowlist; that is not process isolation.
 
-### Breaking Changes
+**User impact:** plugins extend UHCR, but must be treated as trusted executable code.
 
-None. UHCR 6.0 maintains API compatibility with 5.3 for all public interfaces.
+**Source:** `uhcr/plugins/base.py`, `uhcr/mcp/tools.py`.
 
-### Recommended Actions
+### Model Context Protocol (MCP)
 
-1. **Review NumPy dependency**: If you rely on matrix operations, consider explicitly installing NumPy for optimal performance.
-2. **Update plugin security**: Review and authorize any MCP plugins using the new security framework.
-3. **Check backend selection**: Use new telemetry to verify which backends are being used for your workloads.
-4. **Rebuild native libraries**: Recompile any custom native extensions against Safety ABI v6.0.
+- The MCP server implements JSON-RPC 2.0 tool discovery and tool calls.
+- Available transports are stdio and a minimal HTTP endpoint.
+- The current HTTP handler does not implement built-in bearer-token authentication or TLS.
+- The server exposes nine tools in the inspected source.
 
-### Deprecations
+**User impact:** local stdio is the recommended integration path for desktop agents. Keep HTTP on loopback unless a separately secured gateway is provided.
 
-None in this release.
+**Source:** `uhcr/mcp/server.py`, `uhcr/mcp/schema.py`, `uhcr/mcp/tools.py`.
 
----
+## Performance and release attribution
 
-## [Unreleased]
+No universal performance improvement is assigned to 6.0.0 here. The runtime repository contains historical benchmark results, but they are not a controlled before/after comparison of current source on a common set of machines. See [Benchmark results](benchmarks/results.md) and [Version history](migration/version-history.md).
 
-### Planned Features
-
-- Full AArch64/NEON/SVE backend implementation
-- RISC-V/RVV backend completion
-- CUDA and ROCm GPU backend support
-- Enhanced SIMD vectorization for small matrix operations
-- Distributed computation support
-- Advanced IR optimization passes
-
----
-
-[6.0.0]: https://github.com/VishveshJoshi89/UHCR/compare/uhcr-v5.3...uhcr-v6.0
-[5.3.0]: https://github.com/VishveshJoshi89/UHCR/releases/tag/uhcr-v5.3
+For future product releases, record the exact released version and date from a tag or published artifact, prior behavior, source commit, user-visible example, compatibility implications and reproducible benchmarks. Do not infer a feature's first release from its presence in the latest source tree.

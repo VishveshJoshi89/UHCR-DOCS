@@ -7,7 +7,7 @@ import { docRoutes, getMarkdownFile, getPageTitle } from "../../utils/navigation
 import type { Heading } from "../../types";
 import "./DocPage.css";
 
-const sections: Record<string,string> = {"getting-started":"Getting started","user-guide":"User guide",safety:"Safety","mcp-integration":"MCP integration","plugin-development":"Plugin development","api-reference":"API reference",architecture:"Architecture",migration:"Migration",tutorials:"Tutorials",benchmarks:"Benchmarks",development:"Development"};
+const sections: Record<string,string> = {"getting-started":"Getting started","user-guide":"User guide",safety:"Safety","mcp-integration":"MCP integration","plugin-development":"Plugin development","api-reference":"API reference",architecture:"Architecture",migration:"Migration",tutorials:"Tutorials",benchmarks:"Benchmarks",development:"Development",reference:"Reference"};
 
 export function DocPage() {
   const location = useLocation();

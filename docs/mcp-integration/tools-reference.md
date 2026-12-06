@@ -1,37 +1,35 @@
 # MCP tools reference
 
-The MCP server registers **nine tools** in the current source. Tool schemas are provided through `tools/list`; calls are dispatched through `tools/call`.
+The inspected UHCR 6.0.0 source registers nine tools in `uhcr/mcp/tools.py` and publishes input schemas through `uhcr/mcp/schema.py`. Use `tools/list` to discover the exact tools supported by the installed build.
 
-## Registered tools
+## Available tools
 
-| Tool | Purpose | Notes |
-| :--- | :--- | :--- |
-| `detect_hardware` | Return the detected CPU, GPU, capability and fingerprint information | Discovery does not prove a matching execution backend is available |
-| `list_backends` | List registered backends and whether each reports support for the current profile | Support predicates can be broader than a workload's actual opcode coverage |
-| `list_plugins` | Return loaded plugin metadata and registered kernel names | This is the registered tool; there is no runtime telemetry tool |
-| `load_plugin` | Attempt to load a Python plugin file | Disabled unless `UHCR_ALLOW_MCP_PLUGINS=1`; file path must be within approved directories |
-| `compile_ir` | Build a constrained IR function from the supplied type and operation arguments, then ask the runtime to compile it | Does not establish that every IR operation or backend is supported |
-| `run_benchmark` | Run a benchmark operation using the handler's accepted arguments | Record the host and method; do not treat a single run as a portable result |
-| `tensor_add` | Invoke the tensor-add operation | Check shape and dtype assumptions |
-| `tensor_matmul` | Invoke matrix multiplication | The Tensor API can use a NumPy/BLAS route depending on backend selection and dimensions |
-| `get_performance_tips` | Return hardware-aware optimization suggestions | Advice is heuristic, not a guarantee of speedup |
+| Tool | Required input | Purpose |
+| --- | --- | --- |
+| `detect_hardware` | None | Return CPU, GPU and capability-fingerprint information |
+| `list_backends` | None | List registered backends and whether each supports the detected profile |
+| `list_plugins` | None | List loaded plugins and registered kernels |
+| `load_plugin` | `path` | Load a plugin file when MCP opt-in and path checks allow it |
+| `compile_ir` | `function_name`, `arg_types`, `return_type` | Build and compile a simple arithmetic IR function |
+| `run_benchmark` | `suite`; optional `size` and `iterations` | Compare selected UHCR, Python and optional NumPy workloads |
+| `tensor_add` | `a`, `b` | Add two flat float32 arrays |
+| `tensor_matmul` | `a`, `a_rows`, `a_cols`, `b`, `b_rows`, `b_cols` | Multiply row-major matrices |
+| `get_performance_tips` | None | Return machine-specific performance suggestions |
 
-The source does **not** register `get_runtime_telemetry`. The current `UHCRRuntime` also does not expose the `get_telemetry()` method described in older documentation.
+## Example tool calls
 
-## JSON-RPC tool discovery
+### Detect hardware
 
 ~~~json
 {
   "jsonrpc": "2.0",
   "id": 1,
-  "method": "tools/list",
-  "params": {}
+  "method": "tools/call",
+  "params": { "name": "detect_hardware", "arguments": {} }
 }
 ~~~
 
-## Call a tool
-
-For example, request a hardware profile:
+### Compile a simple IR function
 
 ~~~json
 {
@@ -39,22 +37,74 @@ For example, request a hardware profile:
   "id": 2,
   "method": "tools/call",
   "params": {
-    "name": "detect_hardware",
-    "arguments": {}
+    "name": "compile_ir",
+    "arguments": {
+      "function_name": "add_pair",
+      "arg_types": ["i64", "i64"],
+      "return_type": "i64",
+      "operations": ["add"]
+    }
   }
 }
 ~~~
 
-The server returns MCP tool content as text containing a JSON serialization of the handler result. Exact values depend on the host machine and loaded modules.
+The `compile_ir` response includes success, backend information, compile time, a cache-hit field and an error string. **The cache-hit field is estimated from elapsed time in the MCP tool implementation; it is not authoritative cache telemetry.**
 
-## Transport endpoints
+### Add flat vectors
 
-For HTTP transport, send JSON-RPC POST requests to `/mcp`. A GET request to `/` returns server information and the current tool names. The stdio transport uses newline-delimited JSON-RPC messages.
+~~~json
+{
+  "jsonrpc": "2.0",
+  "id": 3,
+  "method": "tools/call",
+  "params": {
+    "name": "tensor_add",
+    "arguments": { "a": [1, 2, 3], "b": [10, 20, 30] }
+  }
+}
+~~~
 
-## Security boundary
+Both inputs must be flat arrays of equal length. The tool creates float32 tensors and returns the result, provider label and elapsed microseconds.
 
-The `load_plugin` handler is disabled by default. When enabled, it restricts the plugin path to an approved directory, but imported Python code still runs inside the server process. Do not expose this tool to untrusted clients. The HTTP server does not implement bearer-token authentication.
+### Multiply matrices
 
-## Version context
+~~~json
+{
+  "jsonrpc": "2.0",
+  "id": 4,
+  "method": "tools/call",
+  "params": {
+    "name": "tensor_matmul",
+    "arguments": {
+      "a": [1, 2, 3, 4],
+      "a_rows": 2,
+      "a_cols": 2,
+      "b": [5, 6, 7, 8],
+      "b_rows": 2,
+      "b_cols": 2
+    }
+  }
+}
+~~~
 
-All nine names listed here are registered by the source labelled **6.0.0** in `uhcr/mcp/tools.py` and `uhcr/mcp/schema.py`. Re-check these registries when upgrading; they are the source of truth for the available tool names.
+The left matrix's column count must equal the right matrix's row count. Inputs are flat row-major float32 values.
+
+## Benchmark suites
+
+`run_benchmark` accepts `scalar_add`, `vector_add`, `matmul`, `loop` or `all`. The default size is 1000 and default iteration count is 100. The tool warms the workload, collects repeated samples and reports a median in microseconds. Measurements are local to the machine and workload; see [Benchmark methodology](../benchmarks/methodology.md).
+
+## Plugin loading boundary
+
+The `load_plugin` tool returns without loading anything unless this opt-in is set:
+
+~~~bash
+export UHCR_ALLOW_MCP_PLUGINS=1
+~~~
+
+It then restricts the plugin file to approved directories. `UHCR_PLUGIN_ALLOWLIST_DIRS` can configure additional roots using the platform path separator. This is a path allowlist, not a sandbox: plugin code executes inside the server process. Load only reviewed code.
+
+## Errors and protocol behavior
+
+The server accepts JSON-RPC 2.0 requests. Tool exceptions are returned as tool results with `isError` set to true. Unknown tool names return a JSON-RPC method error. Clients should handle errors rather than assuming every call succeeds.
+
+Related: [MCP overview](overview.md), [Getting started](getting-started.md), [Authentication and network exposure](authentication.md), [AI agent integration](ai-agent-integration.md).

@@ -235,6 +235,21 @@ export const docRoutes: DocRoute[] = [
     title: "Reproducing",
   },
   {
+    path: "/docs/reference/supported-platforms",
+    markdownFile: `${docsBase}reference/supported-platforms.md`,
+    title: "Supported Platforms",
+  },
+  {
+    path: "/docs/reference/faq",
+    markdownFile: `${docsBase}reference/faq.md`,
+    title: "FAQ",
+  },
+  {
+    path: "/docs/reference/troubleshooting",
+    markdownFile: `${docsBase}reference/troubleshooting.md`,
+    title: "Troubleshooting",
+  },
+  {
     path: "/docs/development/contributing",
     markdownFile: `${docsBase}development/contributing.md`,
     title: "Contributing",
@@ -556,6 +571,16 @@ export const navigation: NavItem[] = [
         "label": "Reproducing",
         "path": "/docs/benchmarks/reproducing"
       }
+    ]
+  },
+  {
+    "id": "reference",
+    "label": "Reference",
+    "path": "/docs/reference/supported-platforms",
+    "children": [
+      { "id": "reference-supported-platforms", "label": "Supported Platforms", "path": "/docs/reference/supported-platforms" },
+      { "id": "reference-faq", "label": "FAQ", "path": "/docs/reference/faq" },
+      { "id": "reference-troubleshooting", "label": "Troubleshooting", "path": "/docs/reference/troubleshooting" }
     ]
   },
   {

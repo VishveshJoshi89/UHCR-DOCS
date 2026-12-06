@@ -27,7 +27,7 @@ print(profile.get_fingerprint())`;
       <section className="hero">
         <div className="hero-grid">
           <div className="hero-copy">
-            <div className="release-kicker"><span className="release-dot" />UHCR 6.0.0 <span>·</span> 06 December 2026</div>
+            <div className="release-kicker"><span className="release-dot" />UHCR 6.0.0 source <span>·</span> Docs reviewed 06 December 2026</div>
             <div className="hero-brand"><img src={logo} alt="UHCR mark" className="hero-logo" /><span>UNIVERSAL HARDWARE-AWARE COMPUTE RUNTIME</span></div>
             <h1 className="hero-title">Let your Python code meet the <span>machine beneath it.</span></h1>
             <p className="hero-subtitle">UHCR is a hardware-aware compute runtime for Python. It brings together a JIT frontend, an intermediate representation, optimization passes, hardware discovery, native execution backends, and a local MCP server.</p>
@@ -74,7 +74,7 @@ print(profile.get_fingerprint())`;
       </section>
 
       <section className="home-section release-section">
-        <div className="release-card"><div><span className="section-eyebrow">CURRENT RELEASE</span><h2>What changed in UHCR 6.0.0?</h2><p>Version 6.0.0 focuses on an RW-to-RX JIT memory lifecycle, a standalone IR validator, loop-builder updates, and a canonical local MCP server. The release guide separates implemented behavior from incomplete integrations and known limitations.</p><Link to="/docs/migration/version-history" className="text-link">Read the version history →</Link></div><div className="release-version"><span>UHCR</span><strong>6.0.0</strong><small>06 · 12 · 2026</small></div></div>
+        <div className="release-card"><div><span className="section-eyebrow">CURRENT SOURCE SERIES</span><h2>What is in the UHCR 6.0.0 source?</h2><p>The inspected 6.0.0 source includes an RW-to-RX executable-memory helper, a standalone IR validator, compiler and runtime APIs, and a local MCP server. Some features are partial utilities rather than end-to-end guarantees; the documentation identifies those boundaries and known limitations.</p><Link to="/docs/migration/version-history" className="text-link">Read the version history →</Link></div><div className="release-version"><span>SOURCE</span><strong>6.0.0</strong><small>VERSION METADATA</small></div></div>
       </section>
 
       <section className="home-section next-section">

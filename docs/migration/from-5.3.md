@@ -1,68 +1,85 @@
-# Migration Guide: UHCR 5.3 → 6.0
+# Migration planning: UHCR 5.3 to the 6.0.0 source
 
-UHCR 6.0 is a **backward-compatible evolution** of UHCR 5.3. Existing `@uhcr.jit`, `uhcr.tensor`, and `uhcr.detect()` code continues to work without modification.
+This page helps users assess an existing 5.3-based application against the source currently labelled **UHCR 6.0.0**.
 
-## What Changed in 6.0
+> **Compatibility warning:** Available repository evidence does not establish that every public 5.3 API is backward compatible with the current source. Do not treat this guide as a zero-breaking-change guarantee. Test against the exact 6.0.0 commit or distribution you intend to deploy.
 
-1. **Native Safety Library (ABI v6)**: `libuhcr_safety.so` adds `uhcr_check_sub`, UB-free `__builtin_mul_overflow`, `INT64_MIN / -1` guards, and explicit ABI versioning (`uhcr_runtime_abi_version() == 6`).
-2. **W^X Executable Memory**: `RWX` pages are replaced by strict `RW → RX` transitions in `ExecutableMemory`.
-3. **Static IR Validation**: `UHCRRuntime.compile()` runs `validate_ir()` automatically (`validate_before_compile = True`).
-4. **Actual Telemetry**: Elapsed-time cache-hit heuristics and hardcoded backend strings are replaced by `get_telemetry()` and `fn._uhcr_backend`.
-5. **Plugin Permission Policies**: Untrusted plugins are blocked by default via `PluginPermissionPolicy(allow_untrusted=False)`.
-6. **Canonical MCP Server**: Experimental MCP drafts are replaced by `uhcr.mcp.server.MCPServer` v6.0.0 (`uhcr mcp_start`).
+## Before you migrate
 
-## Code Modernization Examples
+Record the runtime and environment:
 
-### Replacing Timing Heuristics with Actual Telemetry
+~~~bash
+python -c "import sys, uhcr; print(sys.version); print(uhcr.__version__); print(uhcr.__file__)"
+uhcr --version
+uhcr hw --json
+~~~
 
-=== "UHCR 5.3"
+Also record the OS, CPU model and features, GPU driver, optional dependencies, plugins and MCP configuration. Pin the source commit or package artifact used for testing.
 
-    ```python
-    # Cache hits were estimated via elapsed time
-    compiled = rt.compile(fn)
-    # No reliable way to know whether it was a cache hit or which backend ran
-    ```
+## Differences to check in the current source
 
-=== "UHCR 6.0"
+| Area | Current source behavior | What to verify |
+| --- | --- | --- |
+| JIT decorator | `uhcr.jit` supports `eager` and `verbose`; lazy compilation is attempted after three calls | Verify decorated functions and actual argument signatures. Unsupported operations can fall back to Python. |
+| Runtime compiler | `UHCRRuntime.compile()` accepts an IR `Function` | Use the JIT frontend for supported Python functions; do not pass an arbitrary Python callable to this method. |
+| IR validation | `validate_ir()` is standalone | Call it explicitly before compiling hand-built IR when validation is required. |
+| Backend selection | Registered backends are checked against detected profile and IR | Re-test assumptions about AVX-512, CUDA and other reported GPU APIs. |
+| Tensor API | Tensor addition and 2-D matrix multiplication have shape/dtype requirements | Test the exact tensor operations you use. Scalar tensor addition is unfinished. |
+| Safety checker | `SafetyChecker(strict_mode=True)` provides selected checks and may use Python fallback | Verify whether the native shared library is loaded if native checks are required. |
+| Plugin manager | Manifest-based plugins are imported in-process; no general `PluginPermissionPolicy` is implemented | Review all plugin code and dependencies. |
+| MCP server | Stdio and minimal HTTP transport are implemented; HTTP has no built-in bearer authentication | Reconfigure clients for the actual endpoint. Keep HTTP loopback-only unless a secure gateway is provided. |
+| Runtime telemetry | No public `get_telemetry()` or `_uhcr_backend` API was found | Remove or replace integrations that depend on those previously documented members. |
 
-    ```python
-    compiled = rt.compile(fn)
-    telemetry = rt.get_telemetry()
-    print(f"Cache hit: {telemetry['last_cache_hit']}")
-    print(f"Backend:   {compiled._uhcr_backend}")
-    ```
+These notes describe the current source, not a complete diff against an independently verified 5.3 release tag. Confirm each change against the version you currently run.
 
-### Loading External Plugins
+## A safe migration sequence
 
-=== "UHCR 5.3"
+### 1. Create a clean test environment
 
-    ```python
-    mgr = PluginManager()
-    mgr.load_single(Path("my_plugin"))
-    ```
+~~~bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+~~~
 
-=== "UHCR 6.0"
+On Windows PowerShell, activate with `.venv\Scripts\Activate.ps1`.
 
-    ```python
-    from pathlib import Path
-    from uhcr.plugins.base import PluginManager, PluginPermissionPolicy
+### 2. Install the exact source under test
 
-    policy = PluginPermissionPolicy(
-        allow_untrusted=False,
-        allowed_plugins={"my_plugin"},
-        trusted_dirs=[Path("./plugins")],
-    )
-    mgr = PluginManager(policy=policy)
-    mgr.load_single(Path("./plugins/my_plugin"))
-    ```
+~~~bash
+git clone https://github.com/VishveshJoshi89/UHCR.git
+cd UHCR
+git checkout uhcr-v6
+python -m pip install -e .
+~~~
 
-## Deprecation Summary
+For reproducible builds, record the commit SHA and use that exact commit in later tests. Package-index publishing and the source branch can move independently; verify `uhcr.__version__` after installation.
 
-- Duplicate/draft MCP implementations → removed in favor of `uhcr.mcp.server.MCPServer` v6.0.0.
-- `-march=native` distribution builds → replaced by portable baseline flags + runtime ISA dispatch.
-- Silent native-library fallback → replaced by explicit `RuntimeWarning` / `UHCR_REQUIRE_NATIVE=1`.
+### 3. Run smoke tests
 
-## Related Documentation
+~~~bash
+python -c "import uhcr; print(uhcr.__version__)"
+uhcr --help
+uhcr hw
+~~~
 
-- [Breaking Changes](breaking-changes.md)
-- [Safety Overview](../safety/overview.md)
+Test all application JIT functions, tensor shapes/dtypes, directly constructed IR, native safety loading, plugins and MCP client calls. Include container or service workflows if you use `docker`, `k8s` or `serve`.
+
+### 4. Check security boundaries
+
+Treat native code and plugins as code running with the current process privileges. Prefer MCP stdio for local agents. The HTTP endpoint has no built-in authentication; use a separately secured gateway before remote access.
+
+### 5. Compare correctness before measuring speed
+
+First compare results against a known-good reference. Only then compare cold compilation, warm execution and end-to-end application time. See [Benchmark methodology](../benchmarks/methodology.md).
+
+## Related references
+
+- [Breaking changes and compatibility](breaking-changes.md)
+- [JIT decorator](../api-reference/jit-decorator.md)
+- [Runtime API](../api-reference/runtime-api.md)
+- [Tensor API](../api-reference/tensor-api.md)
+- [Backend selection](../user-guide/backend-selection.md)
+- [Safety overview](../safety/overview.md)
+- [MCP authentication and exposure](../mcp-integration/authentication.md)
+- [Plugin security and trust](../plugin-development/security-policies.md)

@@ -3,9 +3,9 @@ site_description: Universal Hardware-Aware Compute Runtime
 site_author: Vishvesh Joshi
 site_url: https://vishveshjoshi89.github.io/UHCR-DOCS/
 
-repo_name: VishveshJoshi89/UHCR
-repo_url: https://github.com/VishveshJoshi89/UHCR
-edit_uri: edit/main/docs/
+repo_name: VishveshJoshi89/UHCR-DOCS
+repo_url: https://github.com/VishveshJoshi89/UHCR-DOCS
+edit_uri: edit/uhcr_docs_v3/docs/
 
 theme:
   name: material
@@ -147,6 +147,10 @@ nav:
     - Methodology: benchmarks/methodology.md
     - Results: benchmarks/results.md
     - Reproducing: benchmarks/reproducing.md
+  - Reference:
+    - Supported Platforms: reference/supported-platforms.md
+    - FAQ: reference/faq.md
+    - Troubleshooting: reference/troubleshooting.md
   - Development:
     - Contributing: development/contributing.md
     - Building from Source: development/building-from-source.md
