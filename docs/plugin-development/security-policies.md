@@ -1,49 +1,52 @@
-# Plugin Security Policies
+# Plugin security and trust
 
-UHCR 6.0 enforces explicit trust and permission boundaries around all dynamically loaded plugins via `PluginPermissionPolicy`.
+A plugin is an extension mechanism, not a security boundary. UHCR's standard plugin loader imports Python modules and invokes their code inside the current Python process. Treat plugins as trusted programs.
 
-## Default Strict Policy
+## Standard PluginManager
 
-By default, `PluginPermissionPolicy` denies untrusted plugins (`allow_untrusted=False`) and raises `PluginPolicyError` on any violation:
+The manager in uhcr/plugins/base.py:
 
-```python
-from pathlib import Path
-from uhcr.plugins.base import PluginManager, PluginPermissionPolicy, PluginPolicyError
+1. Searches configured directories for child folders containing plugin.toml.
+2. Parses the plugin manifest.
+3. Imports the declared entry_point module.
+4. Finds a concrete Plugin subclass or a create_plugin() factory.
+5. Instantiates the plugin and calls initialize(runtime) when a runtime was supplied.
+6. Calls shutdown() when the plugin is unloaded through the manager.
 
-# Strict policy (default)
-policy = PluginPermissionPolicy(
-    allow_untrusted=False,
-    allowed_permissions={"backend", "kernel", "pass"},
-)
+The current PluginManager constructor accepts runtime. It does not accept policy=, and the inspected source does not implement a general PluginPermissionPolicy. Manifest permission values are not enforced by this manager.
 
-mgr = PluginManager(policy=policy)
+## MCP load_plugin is a separate path
 
-try:
-    mgr.load_single(Path("untrusted_plugin"))
-except PluginPolicyError as e:
-    print(f"Plugin blocked: {e}")
-```
+The MCP load_plugin tool is disabled unless this opt-in is set:
 
-## `PluginPermissionPolicy` Options
+~~~bash
+export UHCR_ALLOW_MCP_PLUGINS=1
+~~~
 
-| Field | Type | Default | Description |
-| :--- | :--- | :--- | :--- |
-| `allow_untrusted` | `bool` | `False` | Allow plugins outside `trusted_dirs` / `allowed_plugins`. |
-| `allowed_plugins` | `set[str]` | `set()` | Explicit whitelist of permitted plugin names. |
-| `denied_plugins` | `set[str]` | `set()` | Explicit blacklist (always takes precedence). |
-| `allowed_permissions` | `set[str]` | `{"backend", "kernel", "pass"}` | Permitted capability scopes (`backend`, `kernel`, `pass`, `network`). |
-| `trusted_dirs` | `list[Path]` | `[]` | Directories whose plugins are considered trusted. |
+When enabled, the tool requires a Python file and checks whether its resolved path is inside an approved directory. The default approved directory is the repository's plugins folder. UHCR_PLUGIN_ALLOWLIST_DIRS can provide additional allowed roots using the platform path separator.
 
-## Environment Override (Use with Caution)
+This is a path allowlist, not a sandbox. The imported module and plugin initialization still execute with the permissions of the UHCR process. Do not enable this tool for arbitrary users or untrusted paths.
 
-!!! warning "Security Warning"
-    Setting `allow_untrusted=True` or `UHCR_MCP_ALLOW_UNTRUSTED_PLUGINS=1` disables plugin trust checks. Only use this in isolated development environments.
+## Safer operating practices
 
-```bash
-export UHCR_MCP_ALLOW_UNTRUSTED_PLUGINS=1
-```
+- Review plugin source and its imported dependencies before loading it.
+- Pin plugin versions and source hashes for repeatable deployments.
+- Test plugins in disposable virtual environments or isolated containers.
+- Run UHCR with a least-privilege operating-system account.
+- Keep plugin directories writable only by trusted maintainers.
+- Do not expose MCP plugin loading to untrusted clients.
+- Treat initialize() as arbitrary code execution in the host process.
 
-## Related Documentation
+## About previously documented policy APIs
 
-- [Safety Overview](../safety/overview.md)
-- [Creating Plugins](creating-plugins.md)
+Earlier documentation described PluginPermissionPolicy, allowed_permissions, trusted_dirs, allow_untrusted, and a default-deny plugin manager. Those APIs are not implemented by the PluginManager in the inspected 6.0.0 source. Do not copy examples that instantiate those names or rely on them for access control.
+
+The MCP-specific environment guard and path allowlist are distinct, narrower checks; they do not create process isolation.
+
+## Where it lives and version context
+
+- Standard manifest parsing, Plugin base class, and PluginManager: uhcr/plugins/base.py.
+- MCP-specific opt-in and path allowlist: uhcr/mcp/tools.py.
+- Current source version: **6.0.0**.
+
+The safest policy is to load only reviewed code. A future permission model should be documented only after it exists in the implementation and has dedicated security tests.
