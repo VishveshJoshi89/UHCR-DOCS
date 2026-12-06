@@ -1,42 +1,62 @@
-# Safety Guarantees Overview
+# Safety and correctness
 
-UHCR 6.0 treats runtime safety as a first-class architectural requirement rather than an optional afterthought. Every JIT-compiled function and safety-checked operation passes through multiple defense-in-depth layers.
+UHCR includes several mechanisms intended to make native execution more predictable: an executable-memory helper, optional native arithmetic and index checks, and a static validator for intermediate representation (IR). These mechanisms address different classes of problems. None should be treated as a complete sandbox or a proof that arbitrary Python code is safe.
 
-!!! note "UHCR 6.0 Feature"
-    UHCR 6.0 introduces native ABI v6 integer safety, strict W^X executable memory, static CFG-based IR validation, and default-deny plugin permission policies.
+## What exists in the current source?
 
-## Defense-in-Depth Layers
-
-| Layer | Mechanism | What It Protects Against |
+| Mechanism | Purpose | Current boundary |
 | :--- | :--- | :--- |
-| **1. Static IR Validation** | `validate_ir()` in `uhcr/compiler/validator.py` | Missing terminators, invalid branch targets, constant div-by-zero, unreachable blocks, unconditional infinite loops |
-| **2. Native Integer Safety** | `libuhcr_safety.so` (ABI v6) | Signed 64-bit overflow/underflow (`add`, `sub`, `mul`), `INT64_MIN / -1`, division by zero |
-| **3. W^X Executable Memory** | `ExecutableMemory` (`RW → RX`) | Self-modifying code exploits, RWX JIT spraying |
-| **4. Plugin Trust Boundaries** | `PluginPermissionPolicy` | Untrusted plugin execution, unauthorized backend/kernel/network access |
-| **5. Explicit Fallback** | `UHCR_REQUIRE_NATIVE=1` / `allow_python_fallback=False` | Silent degradation when native safety libraries are missing |
+| x86-64 executable-memory helper | Allocate writable memory, then transition it to read/execute before calling generated code | Applies to the `ExecutableMemory` helper; do not infer that every native helper in the repository has been audited to the same policy |
+| Runtime safety checker | Check array indices and selected integer operations | Uses a native library when it can load it; otherwise Python fallback behavior is used |
+| Static IR validator | Report malformed control flow and selected static hazards in an IR function | Standalone API; the current runtime compile path does not automatically call it |
+| MCP plugin-loading guard | Require explicit opt-in and an approved path for the MCP `load_plugin` tool | A path guard only; imported Python code runs in-process and is not sandboxed |
+| Standard plugin manager | Discover and load plugins from plugin manifests | No general permission policy or process isolation is enforced by this manager |
 
-## Quick Safety Check
+## Start with the right assumptions
 
-```python
-from uhcr.security.runtime_safety import SafetyChecker
+- Treat generated native code and third-party plugins as code executing with the privileges of the current process.
+- Keep the MCP HTTP transport bound to loopback unless you have placed it behind an independently secured network boundary.
+- Do not expose the current HTTP MCP server directly to the public internet: the inspected server does not implement bearer-token authentication.
+- Build and verify the native safety library explicitly when you intend to use it. The Python wrapper falls back when the library cannot be loaded.
+- Run `validate_ir()` yourself when constructing or testing IR if static diagnostics are relevant to your workflow.
+- Use OS-level process isolation, containers, restricted users, or a dedicated host for untrusted workloads; UHCR plugin loading is not a sandbox.
 
-sc = SafetyChecker(strict_mode=True, allow_python_fallback=False)
-print(f"Backend: {sc.backend_mode}")   # "native"
-print(f"ABI:     {sc.abi_version}")    # 6
-print(f"Version: {sc.native_version}") # "6.0.0"
-```
+## Check the current safety wrapper
 
-Or via the CLI:
+~~~python
+from uhcr.security.runtime_safety import SafetyChecker, SafetyViolation
 
-```bash
-uhcr safety status
-uhcr safety test
-uhcr safety stats
-```
+checker = SafetyChecker(strict_mode=True)
 
-## Related Documentation
+print(checker.get_statistics())
+try:
+    checker.safe_div(10, 0)
+except SafetyViolation as error:
+    print("Safety violation:", error)
+~~~
 
-- [W^X Memory Protection](memory-protection.md)
-- [Integer Checks](integer-checks.md)
-- [Static IR Validation](ir-validation.md)
-- [Known Limitations](limitations.md)
+The exact native/fallback implementation depends on whether the shared library is present and loadable. The constructor accepts `strict_mode`; it does not accept `allow_python_fallback`. There is no verified `UHCR_REQUIRE_NATIVE` environment control in the inspected v6 source.
+
+## Where safety-related code lives
+
+| Path | Responsibility |
+| :--- | :--- |
+| `uhcr/compiler/x86_64/executable_memory.py` | RW-to-RX executable memory helper used by x86-64 code-generation paths |
+| `uhcr/security/runtime_safety.py` | Python wrapper and fallback for arithmetic/index checks |
+| `uhcr/native/` | C++ source and build files for native safety components |
+| `uhcr/compiler/validator.py` | Standalone IR validator |
+| `uhcr/plugins/base.py` | Plugin manifest, lifecycle, discovery, and loading |
+| `uhcr/mcp/tools.py` | Opt-in, allowlisted plugin loading for the MCP tool |
+
+## Version context
+
+These mechanisms are present in the UHCR source labelled **6.0.0**. The current repository does not establish that every mechanism was first introduced in 6.0.0, and some historical documentation overstates their integration. Read each page's implementation boundary before relying on it.
+
+## Further reading
+
+- [Memory protection](memory-protection.md)
+- [Integer checks](integer-checks.md)
+- [IR validation](ir-validation.md)
+- [Known limitations](limitations.md)
+- [Plugin security and trust](../plugin-development/security-policies.md)
+- [MCP authentication and exposure](../mcp-integration/authentication.md)

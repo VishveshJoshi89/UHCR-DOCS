@@ -1,54 +1,69 @@
-# Integer Overflow, Underflow & Division Checks
+# Integer and index checks
 
-UHCR 6.0 ships a hardened C++ native safety library (`libuhcr_safety.so`, **ABI v6**) that detects 64-bit signed integer overflow, underflow, and division errors without relying on undefined behavior.
+UHCR provides a Python-facing safety checker for selected integer operations and array-index validation. It can call a native C++ shared library when that library is present and loadable. If it cannot load the native library, the wrapper uses Python fallback behavior.
 
-## Native C API (ABI v6)
+## What the checker exposes
 
-| Function | Signature / Purpose |
+The current `SafetyChecker` class in `uhcr/security/runtime_safety.py` accepts:
+
+~~~python
+from uhcr.security.runtime_safety import SafetyChecker
+
+checker = SafetyChecker(strict_mode=True)
+~~~
+
+The `strict_mode` argument controls whether detected violations are raised as `SafetyViolation` exceptions or returned as non-safe results where the method supports that behavior.
+
+The available wrapper methods include:
+
+| Method | Purpose |
 | :--- | :--- |
-| `uhcr_check_add(a, b, result, error_msg, error_msg_size)` | Checked 64-bit signed addition |
-| `uhcr_check_sub(a, b, result, error_msg, error_msg_size)` | Checked 64-bit signed subtraction (**NEW in 6.0**) |
-| `uhcr_check_mul(a, b, result, error_msg, error_msg_size)` | Checked 64-bit signed multiplication using `__builtin_mul_overflow` |
-| `uhcr_check_div(a, b, result, error_msg, error_msg_size)` | Checked division guarding `b == 0` and `INT64_MIN / -1` |
-| `uhcr_runtime_abi_version()` | Returns `6` |
-| `uhcr_safety_version()` | Returns `"6.0.0"` |
+| `check_array_index(index, array_size)` | Check whether an index is within an array-size boundary |
+| `safe_add(a, b)` | Checked addition |
+| `safe_mul(a, b)` | Checked multiplication |
+| `safe_div(a, b)` | Checked division |
+| `get_statistics()` | Return statistics from the active native checker when available |
 
-!!! note "C++ Signed-Overflow UB Fix"
-    In UHCR 5.3, signed multiplication overflow was checked post-hoc, which is undefined behavior in C++. UHCR 6.0 uses compiler-intrinsic `__builtin_mul_overflow` (GCC/Clang) and explicitly guards `INT64_MIN / -1` in `check_div()`.
+The Python interface inspected in the v6 source does not expose a `safe_sub()` method.
 
-## Python `SafetyChecker` API
+## Example: checked division
 
-```python
+~~~python
 from uhcr.security.runtime_safety import SafetyChecker, SafetyViolation
 
-sc = SafetyChecker(strict_mode=True, allow_python_fallback=False)
-print(f"Backend: {sc.backend_mode}")   # "native"
-print(f"ABI:     {sc.abi_version}")    # 6
-print(f"Version: {sc.native_version}") # "6.0.0"
+checker = SafetyChecker(strict_mode=True)
 
-# Safe arithmetic
-print(sc.safe_add(10, 20))  # 30
-print(sc.safe_sub(50, 8))   # 42
-
-# Catch overflow
 try:
-    sc.safe_mul(2**30, 2**30)
-except SafetyViolation as e:
-    print(f"Overflow caught: {e}")
+    quotient = checker.safe_div(10, 0)
+except SafetyViolation as error:
+    print("Division check reported a violation:", error)
+~~~
 
-# Catch division by zero and INT64_MIN / -1
-try:
-    sc.safe_div(-(2**63), -1)
-except SafetyViolation as e:
-    print(f"Division overflow caught: {e}")
-```
+The checker uses the native function `uhcr_check_div` when its library is loaded. The source also binds `uhcr_check_add`, `uhcr_check_mul`, and `uhcr_check_array_index`.
 
-## Disabling Silent Fallback
+## Native library availability and fallback
 
-By default in production environments, set `UHCR_REQUIRE_NATIVE=1` or pass `allow_python_fallback=False` so UHCR never silently falls back to Python if `libuhcr_safety.so` is missing or has an ABI mismatch.
+The wrapper searches for a platform-specific library named `libuhcr_safety.so`, `libuhcr_safety.dylib`, or `uhcr_safety.dll` in the package's native directory. When the file is found, it loads the library through `ctypes` and configures function signatures. When it is absent or loading fails, the wrapper sets its native-library reference to unavailable and uses Python fallback behavior.
 
-## Related Documentation
+This has two implications:
 
-- [Safety Overview](overview.md)
-- [Safety Checkers Architecture](../architecture/safety-checkers.md)
-- [Known Limitations](limitations.md)
+1. Creating a `SafetyChecker` does not prove that the native C++ library is active.
+2. Do not assume an ABI version check has occurred; the inspected wrapper does not bind or call a runtime ABI-version function.
+
+The constructor accepts `strict_mode` only. Earlier documentation referenced `allow_python_fallback`, `backend_mode`, `abi_version`, `native_version`, and `UHCR_REQUIRE_NATIVE`; these are not part of the inspected Python wrapper API.
+
+## Building the optional native component
+
+The runtime repository contains C++ source and a build helper. Follow the [installation guide](../getting-started/installation.md) and inspect the output of the build command. Verify the shared library file exists in the expected package location before concluding that native checks will be used.
+
+## Where it lives
+
+- Python interface: `uhcr/security/runtime_safety.py`
+- Native source and build helper: `uhcr/native/`
+- Exception types and violation labels: defined in the Python safety module and mirrored by the native implementation
+
+## Version context and limitations
+
+The wrapper described here is present in source version **6.0.0**. Do not interpret the version label as proof of complete coverage for all integer operations, all memory accesses, all compiled instructions, or every platform. These checks are helpers exposed to callers; they are not an automatic memory-safety layer around all JIT-generated code.
+
+For the complete scope, read [safety overview](overview.md) and [known limitations](limitations.md).
