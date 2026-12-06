@@ -1,60 +1,89 @@
-# Your First UHCR Program
+# Your first UHCR program
 
-This tutorial walks through a complete UHCR 6.0 program demonstrating hardware detection, `@uhcr.jit` compilation, native safety verification, and telemetry inspection.
+This walkthrough builds a small program and explains what happens when the decorated function is called. The goal is not only to make the example run, but to understand which parts of the execution path are observable.
 
-## Complete Example
+## Goal
 
-Create a file named `first_uhcr.py`:
+Write a function that computes a small arithmetic expression, compare eager and lazy JIT behavior, and inspect the detected hardware profile.
 
-```python
+## Step 1: Write the program
+
+Create a file named first_uhcr_program.py:
+
+~~~python
 import uhcr
-from uhcr.security.runtime_safety import SafetyChecker, SafetyViolation
 
-# 1. Inspect detected hardware
-hw = uhcr.detect()
-print(f"Running on {hw.arch} | SIMD: {hw.cpu_features}")
+@uhcr.jit(eager=True, verbose=True)
+def twice_plus_one(value):
+    return value * 2 + 1
 
-# 2. Verify native safety library (ABI v6)
-sc = SafetyChecker(strict_mode=True, allow_python_fallback=False)
-print(f"Safety backend: {sc.backend_mode} (ABI v{sc.abi_version}, v{sc.native_version})")
+if __name__ == "__main__":
+    print("UHCR version:", uhcr.__version__)
+    print("Result:", twice_plus_one(20))
 
-# 3. Define a JIT-compiled function
-@uhcr.jit(eager=True)
-def scale_and_offset(x, scale, offset):
-    return x * scale + offset
+    profile = uhcr.detect()
+    print("Hardware fingerprint:", profile.get_fingerprint())
+~~~
 
-# Execute natively
-output = scale_and_offset(12, 4, 7)
-print(f"scale_and_offset(12, 4, 7) = {output}")  # 55
-print(f"Selected backend: {scale_and_offset._uhcr_backend}")
+Run it:
 
-# 4. Catch integer overflow with native safety checks
-try:
-    sc.safe_mul(2**30, 2**30)
-except SafetyViolation as exc:
-    print(f"Caught overflow safely: {exc}")
+~~~bash
+python first_uhcr_program.py
+~~~
 
-# 5. Inspect runtime telemetry
-telemetry = uhcr.get_runtime().get_telemetry()
-print(f"Telemetry: {telemetry}")
-```
+The expected arithmetic result is 41. The verbose flag asks the JIT wrapper to print a message when it successfully compiles a signature. If no compilation message appears, do not assume the result is incorrect: the frontend may have used its Python fallback.
 
-Run the script:
+## Step 2: Understand the decorator
 
-```bash
-python3 first_uhcr.py
-```
+The public decorator is exported as uhcr.jit and accepts eager and verbose keyword options.
 
-## What Happens Under the Hood?
+| Mode | Current frontend behavior | When it is useful |
+| :--- | :--- | :--- |
+| @uhcr.jit | Lazy; attempts compilation after the default threshold of three calls | When the first calls are part of a longer-running workload |
+| @uhcr.jit(eager=True) | Attempts compilation at the first call | When you want to attempt compilation immediately |
+| verbose=True | Prints a message after successful compilation | When debugging whether a signature reached the compiled path |
 
-1. **Hardware Probing**: `uhcr.detect()` queries CPUID / `/proc/cpuinfo` and GPU drivers once, caching a `HardwareProfile`.
-2. **Safety Initialization**: `SafetyChecker` loads `libuhcr_safety.so` and verifies `uhcr_runtime_abi_version() == 6`.
-3. **IR Lowering & Validation**: `@uhcr.jit(eager=True)` lowers the Python AST into UHCR IR, runs `validate_ir()` to ensure valid terminators and no unconditional infinite loops, and compiles to native machine code.
-4. **W^X Memory Transition**: Machine code is written to `RW` memory and atomically transitioned to `RX` (`ExecutableMemory`) before execution.
-5. **Telemetry Recording**: `UHCRRuntime` records exact `cache_hits`, `cache_misses`, and `last_backend` without timing heuristics.
+Compilation is cached by argument signature in the JIT wrapper. The central runtime also caches compiled IR functions. These are different cache layers; this documentation does not expose a runtime-wide telemetry API.
 
-## Next Steps
+## Step 3: Understand the fallback
 
-- [JIT Compilation](../user-guide/jit-compilation.md)
-- [Tensor Operations](../user-guide/tensor-operations.md)
-- [W^X Memory Protection](../safety/memory-protection.md)
+The JIT frontend has a transparent Python fallback. This is useful for usability, but it can hide the fact that a particular function did not compile. Use verbose mode and inspect the implementation and tests when native execution is important.
+
+A successful Python result alone is not evidence of native machine-code execution. For performance-critical code, prove the path with a reproducible benchmark and a workload-specific correctness test.
+
+## Step 4: Inspect the hardware profile
+
+~~~python
+import uhcr
+
+profile = uhcr.detect()
+print(profile.os)
+print(profile.architecture)
+print(profile.cpu)
+print(profile.gpu)
+print(profile.memory)
+print(profile.get_fingerprint())
+~~~
+
+The profile helps explain why different machines can select different paths. A CPU feature flag or a detected GPU interface is input to selection logic, not a guarantee of complete support for every IR instruction.
+
+## Step 5: Find the implementation
+
+| Concern | Source location | Responsibility |
+| :--- | :--- | :--- |
+| Public API | uhcr/__init__.py | Exports jit, detect, tensor, compile_ir, and get_runtime |
+| JIT frontend | uhcr/frontend/decorator.py | Wraps Python functions, tracks calls, infers argument types, traces supported operations, and caches compiled signatures |
+| IR builder | uhcr/compiler/ir_builder.py | Constructs typed instructions and basic blocks |
+| Runtime | uhcr/runtime/runtime.py | Runs optimizations, selects backends, compiles, and caches IR functions |
+| Backend registry | uhcr/backends/ | Registers implementation classes and selects a compatible backend |
+
+## Version context
+
+The JIT wrapper is part of the current 6.0.0 source series. The key behavior described here—lazy threshold, eager option, verbose output, and Python fallback—is taken from the checked-in frontend implementation. This page does not claim that the entire JIT feature first appeared in 6.0.0; consult the [version history](../migration/version-history.md) for what can be attributed specifically to this release.
+
+## Next steps
+
+- [JIT compilation](../user-guide/jit-compilation.md): tracing, caching, and the supported subset.
+- [IR compiler](../architecture/ir-compiler.md): how the intermediate representation is structured.
+- [IR builder API](../api-reference/ir-builder.md): construct IR directly.
+- [Limitations](../safety/limitations.md): current boundaries to understand before relying on native execution.
