@@ -1,57 +1,75 @@
-# Getting Started with the MCP Server
+# Start the UHCR MCP server
 
-Start the canonical UHCR 6.0 MCP server from either the CLI or Python.
+This guide starts the MCP server locally and verifies it using the supported transports. The implementation provides stdio and a simple HTTP endpoint.
 
-## Starting via CLI
+## Before you begin
 
-=== "stdio (Default)"
+Install UHCR in an active Python environment and verify the import:
 
-    ```bash
-    uhcr mcp_start
-    ```
+~~~bash
+python -c "import uhcr; print(uhcr.__version__)"
+~~~
 
-    Recommended for local integrations such as Claude Desktop, Cursor, and VS Code Copilot.
+The documented source series reports version `6.0.0`.
 
-=== "HTTP Transport"
+## Option A: stdio (recommended for local clients)
 
-    ```bash
-    uhcr mcp_start --transport http --port 3000
-    ```
+Start the server:
 
-=== "HTTP with Bearer Auth"
+~~~bash
+uhcr mcp_start
+~~~
 
-    ```bash
-    export UHCR_MCP_AUTH_TOKEN=my_secret_token
-    uhcr mcp_start --transport http --port 3000
-    ```
+The default transport is stdio. The server reads one JSON-RPC request per input line and writes responses to stdout; its ready message is written to stderr.
 
-## Starting via Python API
+A desktop agent typically launches the process itself and communicates over stdin/stdout. Use the exact Python executable from the virtual environment in the client configuration so the same UHCR installation is used.
 
-```python
-import os
+## Option B: HTTP on loopback
+
+Start the HTTP transport:
+
+~~~bash
+uhcr mcp_start --transport http --host 127.0.0.1 --port 3000
+~~~
+
+The server exposes:
+- `GET http://127.0.0.1:3000/` for server information and the tool-name list.
+- `POST http://127.0.0.1:3000/mcp` for a JSON-RPC request.
+
+Send a tool-discovery request:
+
+~~~bash
+curl -sS http://127.0.0.1:3000/mcp \
+  -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'
+~~~
+
+Or inspect the server's status endpoint:
+
+~~~bash
+curl -sS http://127.0.0.1:3000/
+~~~
+
+## Start from Python
+
+~~~python
 from uhcr.mcp import start_server
 
-# stdio (default)
+# Blocks while the server handles stdio messages.
 start_server(transport="stdio")
 
-# HTTP with bearer token authentication
-os.environ["UHCR_MCP_AUTH_TOKEN"] = "my_secret_token"
-start_server(transport="http", port=3000)
-```
+# For a separate local HTTP process:
+# start_server(transport="http", host="127.0.0.1", port=3000)
+~~~
 
-## Verifying the Server
+The server is blocking; run it in a dedicated process or service rather than in the main thread of an interactive application.
 
-Send a JSON-RPC 2.0 `initialize` or `tools/list` request, or instantiate `MCPServer` directly in Python:
+## Important: no built-in HTTP bearer authentication
 
-```python
-from uhcr.mcp.server import MCPServer
+The current HTTP request handler does not inspect an Authorization header or the `UHCR_MCP_AUTH_TOKEN` environment variable. Do not copy older examples that suggest setting that variable protects the endpoint. Use stdio or put HTTP behind a gateway that implements authentication, TLS, request limits, and access controls.
 
-server = MCPServer()
-print(f"MCP Server ready with {len(server.list_tools())} tools")
-```
+## Next steps
 
-## Next Steps
-
-- [MCP Tools Reference](tools-reference.md)
-- [AI Agent Integration](ai-agent-integration.md)
-- [HTTP Bearer Token Authentication](authentication.md)
+- [Tools reference](tools-reference.md) lists all registered tools.
+- [AI-agent integration](ai-agent-integration.md) explains client-side setup patterns.
+- [Authentication and exposure](authentication.md) covers the current security boundary.
