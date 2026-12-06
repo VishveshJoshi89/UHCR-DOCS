@@ -8,12 +8,7 @@ import { DocsLayout } from "./layouts/DocsLayout";
 import { Header } from "./components/Header";
 
 function RootLayout() {
-  return (
-    <>
-      {" "}
-      <Header /> <DocsLayout />
-    </>
-  );
+  return <DocsLayout />;
 }
 
 function HomeLayout() {

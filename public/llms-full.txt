@@ -9,52 +9,32 @@
 
 # UHCR 6.0 Documentation
 
-**Universal Hardware-Aware Compute Runtime** — a high-performance, safety-first Python JIT compiler and hardware-aware compute runtime for x86-64, AArch64, RISC-V, and CUDA accelerators.
+**Universal Hardware-Aware Compute Runtime (UHCR 6.0)** — a high-performance, safety-first Python JIT compiler and hardware-aware compute runtime for `x86-64`, `AArch64`, `RISC-V`, and `CUDA` accelerators.
 
-!!! note "UHCR 6.0 Feature Release"
-    UHCR 6.0 is a production-ready evolution of UHCR 5.3 with **zero breaking changes**. It introduces native safety guarantees (W^X memory, C++ ABI v6 integer checks), static IR validation, actual compilation telemetry, plugin permission policies, and a canonical Model Context Protocol (MCP) server for AI agents.
+> **UHCR 6.0 Feature Release:** UHCR 6.0 is a production-ready evolution of UHCR 5.3 with **zero breaking changes**. It introduces strict **W^X** executable memory protection, **ABI v6** native integer safety checks, static IR validation, exact compilation telemetry, sandboxed plugin permission policies, and machine-readable AI documentation feeds (`llms.txt`, `llms-full.txt`, and `mcp-index.json`).
 
 ---
 
 ## Why UHCR 6.0?
 
-UHCR compiles Python functions and tensor operations into native machine code tailored to the host CPU or GPU, while enforcing strict memory and arithmetic safety guarantees.
+Modern Python numerical workloads often force a tradeoff between developer ergonomics and low-level hardware performance. UHCR 6.0 bridges this gap by compiling Python functions and tensor operations into native machine code tailored to the host CPU or GPU, while enforcing strict memory and arithmetic safety guarantees before any native instruction executes.
 
-<div class="grid cards" markdown>
+### Core Pillars
 
--   :material-shield-check:{ .lg .middle } **Native Safety Guarantees**
+1. **Native Safety Guarantees ([Safety Overview](safety/overview.md))**
+   - Enforces **W^X (`RW → RX`)** executable memory transitions — allocated pages are never simultaneously writable and executable.
+   - Ships with the **ABI v6** native C++ safety library (`libuhcr_safety.so`) for checked integer arithmetic (overflow, underflow, division-by-zero) and bounds-checked memory access.
+   - Runs **static IR validation** (control-flow graph terminators, branch targets, division-by-zero hazards, and unconditional infinite loop detection) prior to code generation.
 
-    ---
+2. **Hardware-Aware JIT ([JIT Compilation](user-guide/jit-compilation.md))**
+   - Automatically probes CPUID / ISA features (`AVX-512`, `AVX2`, `NEON`, `RVV`) and `CUDA` devices at runtime.
+   - Lowers Python kernels into a target-independent Intermediate Representation (IR), optimizes for the selected backend, and reports **exact telemetry** (`cache_hits`, `cache_misses`, `last_backend`, `_uhcr_backend`).
 
-    Enforces **W^X (`RW → RX`)** executable memory protection, **ABI v6** C++ overflow/underflow/division-by-zero checks, and **static IR validation** with infinite loop detection before codegen.
+3. **AI-Native Documentation & Code Generation ([AI Agent Integration](mcp-integration/ai-agent-integration.md))**
+   - Every deploy of this site automatically publishes **`llms.txt`**, **`llms-full.txt`**, and **`mcp-index.json`** on GitHub Pages so any AI coding assistant can discover UHCR APIs and generate verified UHCR 6.0 code without guessing.
 
-    [:octicons-arrow-right-24: Safety Overview](safety/overview.md)
-
--   :material-robot:{ .lg .middle } **Canonical MCP Integration**
-
-    ---
-
-    Built-in **JSON-RPC 2.0 MCP server** (`stdio` and `http`) lets Claude Desktop, Cursor, VS Code Copilot, and custom AI agents probe hardware, compile IR, and run benchmarks safely.
-
-    [:octicons-arrow-right-24: MCP Integration](mcp-integration/overview.md)
-
--   :material-cpu-64-bit:{ .lg .middle } **Hardware-Aware JIT**
-
-    ---
-
-    Automatically detects CPUID features (`AVX-512`, `AVX2`, `NEON`, `RVV`) and CUDA GPUs, compiles via a target-independent IR, and reports **actual telemetry** (`cache_hits`, `last_backend`).
-
-    [:octicons-arrow-right-24: JIT Compilation](user-guide/jit-compilation.md)
-
--   :material-puzzle:{ .lg .middle } **Sandboxed Plugin System**
-
-    ---
-
-    Extend UHCR with custom backends, kernels, and optimization passes governed by `PluginPermissionPolicy` trust boundaries.
-
-    [:octicons-arrow-right-24: Plugin Development](plugin-development/overview.md)
-
-</div>
+4. **Sandboxed Plugin System ([Plugin Development](plugin-development/overview.md))**
+   - Extend UHCR with custom backends, kernels, and optimization passes governed by `PluginPermissionPolicy` trust boundaries (`allow_untrusted=False` by default).
 
 ---
 
@@ -80,6 +60,20 @@ print(f"Cache hits: {telemetry['cache_hits']}, misses: {telemetry['cache_misses'
 
 ---
 
+## How AI Agents Use This Website to Generate UHCR Code
+
+Because this documentation is hosted on GitHub Pages, AI agents (Claude, ChatGPT, Cursor, Copilot, Windsurf, or custom agents) can read the entire UHCR 6.0 specification directly over HTTPS without needing a separate local server:
+
+1. **Discover the docs map:** Fetch `https://vishveshjoshi89.github.io/UHCR-DOCS/llms.txt` to get the structured table of contents and canonical URLs for all 49 pages.
+2. **Load full context or structured JSON:**
+   - Fetch `https://vishveshjoshi89.github.io/UHCR-DOCS/llms-full.txt` for the complete single-file Markdown corpus.
+   - Fetch `https://vishveshjoshi89.github.io/UHCR-DOCS/mcp-index.json` for a machine-readable JSON index keyed by page path, section, title, URL, and full Markdown content.
+3. **Generate verified UHCR 6.0 code:** Using the retrieved `api-reference/`, `user-guide/`, and `safety/` pages, the agent can write accurate `@uhcr.jit` kernels, `UHCRRuntime` telemetry checks, `Tensor` operations, and `PluginPermissionPolicy`-compliant plugins.
+
+See the [AI Agent Integration Guide](mcp-integration/ai-agent-integration.md) for ready-to-use prompts and agent workflows.
+
+---
+
 ## What's New in UHCR 6.0
 
 | Capability | UHCR 5.3 | UHCR 6.0 |
@@ -89,16 +83,17 @@ print(f"Cache hits: {telemetry['cache_hits']}, misses: {telemetry['cache_misses'
 | **IR Validation** | Minimal runtime checks | **Static CFG validator** (terminators, targets, div-by-zero, infinite loops) |
 | **Telemetry** | Elapsed-time heuristics | Exact `cache_hits`, `cache_misses`, `last_backend`, `_uhcr_backend` |
 | **Plugins** | Unrestricted loading | **`PluginPermissionPolicy`** (`allow_untrusted=False` default) |
-| **MCP Server** | Experimental / multiple drafts | **Canonical `MCPServer` v6.0.0** (`stdio` + `http` + bearer auth) |
+| **AI Docs Feeds** | Manual / partial | Auto-generated **`llms.txt`**, **`llms-full.txt`**, **`mcp-index.json`** on GitHub Pages |
+| **Browser IDE** | Experimental UHCR-5 IDE | **Deprecated / on hold** for UHCR 6.0 architecture |
 
 ---
 
 ## Next Steps
 
-- **New to UHCR?** Follow the [Installation](getting-started/installation.md) and [Quick Start](getting-started/quick-start.md) guides.
-- **Upgrading from 5.3?** Read the [Migration Guide](migration/from-5.3.md) — your existing 5.3 code continues to work out of the box.
-- **Integrating AI Agents?** Jump to [MCP Getting Started](mcp-integration/getting-started.md).
-- **Reviewing Security?** Explore [Safety Guarantees](safety/overview.md) and [Known Limitations](safety/limitations.md).
+- **New to UHCR?** Follow [Installation](getting-started/installation.md), [Quick Start](getting-started/quick-start.md), and [Your First Program](getting-started/first-program.md).
+- **Upgrading from 5.3?** Read [Version History](migration/version-history.md), [Migrating from 5.3](migration/from-5.3.md), and [Breaking Changes](migration/breaking-changes.md).
+- **Using AI Agents?** Jump to [AI Agent Integration](mcp-integration/ai-agent-integration.md) and [AI Agent Workflows](tutorials/ai-agent-workflows.md).
+- **Reviewing Security?** Explore [Safety Overview](safety/overview.md) and [Known Limitations](safety/limitations.md).
 
 
 ---
@@ -198,11 +193,13 @@ To build the native C++ safety library locally (for custom platforms or developm
 
 # Quick Start
 
-Get up and running with UHCR 6.0 in under 5 minutes.
+Get up and running with **UHCR 6.0** in under 5 minutes. This guide walks through JIT compilation, runtime telemetry, hardware-aligned tensors, hardware probing, and AI-agent code generation.
+
+---
 
 ## 1. JIT Compile a Function
 
-Decorate any supported arithmetic or loop function with `@uhcr.jit`:
+Decorate any supported arithmetic or loop function with `@uhcr.jit`. On the first call (or immediately when `@uhcr.jit(eager=True)` is used), UHCR lowers the Python AST into its target-independent Intermediate Representation (IR), runs `validate_ir()` to check control flow and integer safety, and emits native machine code inside **W^X-protected (`RW → RX`)** memory.
 
 ```python
 import uhcr
@@ -219,11 +216,15 @@ def sum_to_n(n):
 print(sum_to_n(100))  # 5050
 ```
 
-On x86-64 systems, UHCR lowers the loop to native machine instructions inside W^X-protected (`RW → RX`) memory.
+### Eager vs. Lazy Compilation
+- **`@uhcr.jit`** (default): Compiles on the first invocation and caches the native function pointer for subsequent calls.
+- **`@uhcr.jit(eager=True)`**: Compiles immediately at decoration time so any IR validation or backend selection happens up front.
+
+---
 
 ## 2. Inspect Compilation Telemetry
 
-UHCR 6.0 replaces elapsed-time heuristics with exact runtime telemetry:
+UHCR 6.0 replaces elapsed-time heuristics with exact runtime telemetry exposed on both the decorated function and `UHCRRuntime`:
 
 ```python
 import uhcr
@@ -232,8 +233,8 @@ import uhcr
 def add(a, b):
     return a + b
 
-print(add(10, 20))  # 30
-print(add(30, 40))  # 70
+print(add(10, 20))  # 30 (cache miss -> compiles)
+print(add(30, 40))  # 70 (cache hit  -> reuses native code)
 
 rt = uhcr.get_runtime()
 telemetry = rt.get_telemetry()
@@ -243,7 +244,11 @@ print(f"Cache misses: {telemetry['cache_misses']}")
 print(f"Last hit:     {telemetry['last_cache_hit']}")
 ```
 
+---
+
 ## 3. Run Hardware-Aligned Tensor Operations
+
+UHCR provides hardware-aligned `uhcr.tensor` buffers that dispatch to SIMD/vectorized CPU backends (such as `AVX2`, `AVX-512`, `NEON`, or `RVV`) or `CUDA` when available:
 
 ```python
 import uhcr
@@ -257,28 +262,38 @@ print(c.to_numpy())
 #  [43. 50.]]
 ```
 
+---
+
 ## 4. Probe Hardware Capabilities
 
-=== "Python"
+Before tuning kernels or selecting backends, inspect what hardware features UHCR detects on the current host:
 
-    ```python
-    import uhcr
+### Python
+```python
+import uhcr
 
-    hw = uhcr.detect()
-    print(f"Architecture: {hw.arch}")
-    print(f"Features:     {hw.cpu_features}")
-    print(f"CUDA:         {hw.cuda_available}")
-    ```
+hw = uhcr.detect()
+print(f"Architecture: {hw.arch}")
+print(f"Features:     {hw.cpu_features}")
+print(f"CUDA:         {hw.cuda_available}")
+```
 
-=== "CLI"
+### CLI
+```bash
+uhcr hw --json
+```
 
-    ```bash
-    uhcr hw --json
-    ```
+---
 
-## 5. Start the MCP Server for AI Agents
+## 5. Use AI Agents with UHCR Docs
 
-Expose UHCR tools to Claude Desktop, Cursor, or any MCP-compatible client:
+Any AI coding assistant can read UHCR 6.0's live documentation feeds on GitHub Pages to generate accurate code:
+
+- **Docs Map:** `https://vishveshjoshi89.github.io/UHCR-DOCS/llms.txt`
+- **Full Corpus:** `https://vishveshjoshi89.github.io/UHCR-DOCS/llms-full.txt`
+- **Structured JSON Index:** `https://vishveshjoshi89.github.io/UHCR-DOCS/mcp-index.json`
+
+If you also run the local UHCR runtime CLI and want an agent to execute hardware probes or compile IR directly on your machine:
 
 ```bash
 uhcr mcp_start
@@ -291,11 +306,14 @@ export UHCR_MCP_AUTH_TOKEN=my_secret_token
 uhcr mcp_start --transport http --port 3000
 ```
 
+---
+
 ## Next Steps
 
-- [First Program](first-program.md)
+- [Your First Program](first-program.md)
 - [JIT Compilation Guide](../user-guide/jit-compilation.md)
 - [Safety Overview](../safety/overview.md)
+- [AI Agent Integration](../mcp-integration/ai-agent-integration.md)
 
 
 ---
@@ -1147,12 +1165,89 @@ Response:
 
 # AI Agent Integration
 
-Connect UHCR 6.0 to desktop AI assistants and coding agents using the canonical `stdio` or `http` MCP transport.
+UHCR 6.0 is designed so that **any AI coding assistant** (Cursor, VS Code Copilot, Claude, ChatGPT, Windsurf, or custom LLM pipelines) can discover UHCR's exact APIs and generate accurate, safety-compliant Python code directly from this GitHub Pages site — with **zero local server setup**.
 
-## Claude Desktop
+---
 
-Add UHCR to your `claude_desktop_config.json`:
+## 1. How an AI Agent Discovers UHCR
 
+Every push to this repository triggers a GitHub Actions workflow that validates all documentation pages and publishes three machine-readable files directly on GitHub Pages:
+
+| File | URL | Purpose |
+| :--- | :--- | :--- |
+| **`llms.txt`** | `https://vishveshjoshi89.github.io/UHCR-DOCS/llms.txt` | Compact, LLM-friendly table of contents listing every section and page URL. |
+| **`llms-full.txt`** | `https://vishveshjoshi89.github.io/UHCR-DOCS/llms-full.txt` | Complete UHCR 6.0 documentation corpus concatenated into a single Markdown file. |
+| **`mcp-index.json`** | `https://vishveshjoshi89.github.io/UHCR-DOCS/mcp-index.json` | Structured JSON index containing `version`, `base_url`, `page_count`, and per-page `section`, `title`, `url`, and `content`. |
+
+Because these are static files served over HTTPS by GitHub Pages, any agent with web-fetch or HTTP-get capability can read them immediately.
+
+---
+
+## 2. Step-by-Step: How an AI Agent Generates UHCR Code from This Site
+
+When an AI agent is asked to write UHCR 6.0 code (for example, a `@uhcr.jit` kernel, tensor operation, or plugin), it should follow this workflow:
+
+### Step 1: Fetch the Index (`llms.txt` or `mcp-index.json`)
+The agent starts by reading `https://vishveshjoshi89.github.io/UHCR-DOCS/llms.txt` (lightweight) or `mcp-index.json` (for programmatic search) to see what modules, decorators, and safety rules exist in UHCR 6.0.
+
+### Step 2: Read the Relevant API & Safety Pages
+Instead of guessing from older UHCR 5.x patterns, the agent reads the exact pages for the task:
+- **JIT kernels:** `api-reference/jit-decorator.md` and `user-guide/jit-compilation.md`
+- **Tensors & runtime:** `api-reference/tensor-api.md` and `api-reference/runtime-api.md`
+- **Safety & constraints:** `safety/overview.md`, `safety/ir-validation.md`, and `safety/limitations.md`
+- **Plugins:** `plugin-development/overview.md` and `plugin-development/security-policies.md`
+
+### Step 3: Generate & Verify the Code
+Using the retrieved docs, the agent generates UHCR 6.0 code that:
+1. Uses `@uhcr.jit(eager=True)` or standard `@uhcr.jit` with supported Python control flow and numeric types.
+2. Inspects `uhcr.get_runtime().get_telemetry()` (`cache_hits`, `cache_misses`, `last_backend`) rather than relying on UHCR 5.x timing heuristics.
+3. Respects `PluginPermissionPolicy(allow_untrusted=False)` when loading plugins.
+4. Avoids unsupported constructs documented in `safety/limitations.md`.
+
+---
+
+## 3. Ready-to-Use Prompt for Any AI Assistant
+
+Paste this into Cursor, Copilot, Claude, or ChatGPT when starting a UHCR 6.0 task:
+
+```text
+Read https://vishveshjoshi89.github.io/UHCR-DOCS/llms.txt first to see the UHCR 6.0 documentation map.
+Then read the relevant pages from https://vishveshjoshi89.github.io/UHCR-DOCS/llms-full.txt (or mcp-index.json) for @uhcr.jit, UHCRRuntime, Tensor, and safety rules.
+Write UHCR 6.0 Python code that follows the documented APIs and safety constraints, and verify telemetry using uhcr.get_runtime().get_telemetry().
+```
+
+---
+
+## 4. Programmatic Discovery (Python / Node.js Agents)
+
+Custom AI agents can fetch `mcp-index.json` and filter pages by `section` or keyword before passing them into an LLM prompt:
+
+```python
+import urllib.request
+import json
+
+url = "https://vishveshjoshi89.github.io/UHCR-DOCS/mcp-index.json"
+with urllib.request.urlopen(url) as resp:
+    index = json.loads(resp.read().decode("utf-8"))
+
+print(f"Loaded UHCR {index['version']} docs ({index['page_count']} pages)")
+
+# Example: extract all API Reference pages for code generation context
+api_pages = {
+    path: page["content"]
+    for path, page in index["pages"].items()
+    if path.startswith("api-reference/")
+}
+print("API pages:", list(api_pages.keys()))
+```
+
+---
+
+## 5. Local UHCR Runtime MCP (`uhcr mcp_start`)
+
+If you also have the `uhcr` Python package installed locally and want an AI assistant to **execute** hardware detection, IR compilation, or benchmarks on your machine (not just read docs), you can configure the UHCR runtime CLI over `stdio` or `http`:
+
+### Claude Desktop / Cursor
 ```json
 {
   "mcpServers": {
@@ -1167,41 +1262,7 @@ Add UHCR to your `claude_desktop_config.json`:
 }
 ```
 
-Restart Claude Desktop. UHCR tools (`detect_hardware`, `compile_ir`, `tensor_matmul`, `get_runtime_telemetry`, etc.) will appear in the tool picker.
-
-## Cursor & VS Code Copilot
-
-=== "Cursor (`.cursor/mcp.json`)"
-
-    ```json
-    {
-      "mcpServers": {
-        "uhcr": {
-          "command": "uhcr",
-          "args": ["mcp_start"]
-        }
-      }
-    }
-    ```
-
-=== "VS Code (`.vscode/mcp.json`)"
-
-    ```json
-    {
-      "servers": {
-        "uhcr": {
-          "type": "stdio",
-          "command": "uhcr",
-          "args": ["mcp_start"]
-        }
-      }
-    }
-    ```
-
-## Remote Agents over HTTP
-
-For containerized or remote agents, run UHCR over HTTP with bearer authentication:
-
+### Remote Agents over HTTP
 ```bash
 export UHCR_MCP_AUTH_TOKEN="replace-with-strong-random-token"
 uhcr mcp_start --transport http --port 3000
@@ -1209,30 +1270,18 @@ uhcr mcp_start --transport http --port 3000
 
 Configure the client with `Authorization: Bearer <token>` on requests to `http://<host>:3000`.
 
-## UHCR Docs TypeScript MCP Server (`mcp-ts`)
-
-Because GitHub Pages serves static files only (it cannot run Python's `mcp/server.py`), this repository also includes a lightweight **TypeScript MCP server** in `mcp-ts/` that gives AI agents instant `stdio` access to all UHCR 6.0 documentation (`list_doc_pages`, `get_doc_page`, `search_docs`, `get_uhcr_overview`) from local `docs/` or GitHub Pages:
-
-```json
-{
-  "mcpServers": {
-    "uhcr-docs": {
-      "command": "node",
-      "args": ["/path/to/UHCR-DOCS/mcp-ts/dist/server.js"]
-    }
-  }
-}
-```
+---
 
 ## Safety for Agentic Workflows
 
-- **Plugin Loading**: `load_plugin` enforces `PluginPermissionPolicy(allow_untrusted=False)` so an AI agent cannot load arbitrary untrusted plugins unless explicitly permitted.
-- **IR Validation**: `compile_ir` runs `validate_ir()` before generating native code, returning structured `isError: true` diagnostics on invalid IR or unconditional infinite loops.
+- **Plugin Loading:** `load_plugin` enforces `PluginPermissionPolicy(allow_untrusted=False)` so an AI agent cannot load arbitrary untrusted plugins unless explicitly permitted.
+- **IR Validation:** `compile_ir` runs `validate_ir()` before generating native code, returning structured diagnostics on invalid IR or unconditional infinite loops.
 
-## Next Steps
+## Related Documentation
 
 - [Authentication](authentication.md)
 - [AI Agent Workflows Tutorial](../tutorials/ai-agent-workflows.md)
+- [UHCR Source Repository](https://github.com/VishveshJoshi89/UHCR)
 
 
 ---
@@ -2261,29 +2310,68 @@ For reusable AVX2 or CUDA PTX kernels, wrap your implementation in a `UHCRPlugin
 ---
 <!-- page: tutorials/ai-agent-workflows.md | url: https://vishveshjoshi89.github.io/UHCR-DOCS/tutorials/ai-agent-workflows/ -->
 
-# Using UHCR with AI Agents via MCP
+# AI Agent Workflows & Code Generation
 
-This tutorial shows how an AI agent (such as Claude Desktop or Cursor) interacts with UHCR 6.0 over MCP to inspect hardware, compile IR, and verify telemetry.
+This tutorial shows both ways AI agents work with UHCR 6.0:
+1. **Docs-Driven Code Generation** — how an AI agent reads this GitHub Pages site (`llms.txt`, `llms-full.txt`, `mcp-index.json`) to learn UHCR 6.0 APIs and generate verified Python code.
+2. **Runtime Tool Execution (`uhcr mcp_start`)** — how a local or remote agent invokes UHCR runtime tools (`detect_hardware`, `compile_ir`, `get_runtime_telemetry`) when `uhcr` is installed.
 
-## 1. Start the MCP Server
+---
+
+## 1. Docs-Driven Code Generation (No Local Server Needed)
+
+Because GitHub Pages serves static files over HTTPS, any AI agent can discover UHCR 6.0 in three steps:
+
+1. **Fetch `llms.txt`** (`https://vishveshjoshi89.github.io/UHCR-DOCS/llms.txt`) to see the full list of sections and canonical page URLs.
+2. **Fetch targeted pages or `mcp-index.json`** (`https://vishveshjoshi89.github.io/UHCR-DOCS/mcp-index.json`) to pull exact signatures and constraints for `@uhcr.jit`, `uhcr.tensor`, `UHCRRuntime.get_telemetry()`, and `PluginPermissionPolicy`.
+3. **Generate code + self-check against `safety/limitations.md`** so the generated kernel passes `validate_ir()` and W^X memory rules on the first run.
+
+### Example: Fetching `mcp-index.json` in an Agent Script
+
+```python
+import json
+import urllib.request
+
+INDEX_URL = "https://vishveshjoshi89.github.io/UHCR-DOCS/mcp-index.json"
+
+with urllib.request.urlopen(INDEX_URL) as response:
+    docs_index = json.loads(response.read().decode("utf-8"))
+
+# Collect context for JIT + Safety + Runtime API
+needed = [
+    "api-reference/jit-decorator.md",
+    "api-reference/runtime-api.md",
+    "safety/overview.md",
+    "safety/limitations.md",
+]
+context = "\n\n".join(
+    docs_index["pages"][p]["content"]
+    for p in needed
+    if p in docs_index["pages"]
+)
+print(f"Prepared {len(context)} characters of UHCR 6.0 context for codegen.")
+```
+
+---
+
+## 2. Runtime Tool Execution (`uhcr mcp_start`)
+
+When `uhcr` is installed locally, start the runtime MCP server so an AI assistant can probe hardware and test IR compilation live:
 
 ```bash
 uhcr mcp_start
 ```
 
-## 2. Agent Workflow Example
+A typical AI-assisted optimization loop calls these tools in sequence:
 
-A typical AI-assisted optimization loop calls three MCP tools in sequence:
+1. **`detect_hardware`**: Discovers `"arch": "x86_64"` and SIMD features such as `avx2`.
+2. **`compile_ir`**: Compiles a kernel and inspects `"backend_used"` and `"compile_time_ms"`.
+3. **`get_runtime_telemetry`**: Verifies `"cache_hits"` and `"last_cache_hit"` after a second call.
+4. **`get_performance_tips`**: Retrieves hardware-specific tuning advice.
 
-1. **`detect_hardware`**: The agent discovers `"arch": "x86_64"` and `avx2` support.
-2. **`compile_ir`**: The agent compiles a kernel and inspects `"backend_used"` and `"compile_time_ms"`.
-3. **`get_runtime_telemetry`**: The agent verifies `"cache_hits"` and `"last_cache_hit"` after a second call.
-4. **`get_performance_tips`**: The agent retrieves hardware-specific tuning advice.
-
-## 3. Simulating the Workflow in Python
+### Simulating the Runtime Workflow in Python
 
 ```python
-import json
 from uhcr.mcp.server import MCPServer
 
 server = MCPServer()
@@ -2315,9 +2403,109 @@ compile_resp = server.handle_request({
 print(compile_resp["result"]["content"][0]["text"])
 ```
 
+---
+
 ## Related Documentation
 
+- [AI Agent Integration](../mcp-integration/ai-agent-integration.md)
 - [MCP Tools Reference](../mcp-integration/tools-reference.md)
+- [Safety Overview](../safety/overview.md)
+
+
+---
+<!-- page: benchmarks/why-uhcr-excels.md | url: https://vishveshjoshi89.github.io/UHCR-DOCS/benchmarks/why-uhcr-excels/ -->
+
+# Why UHCR Excels: Key Scenarios & Advantages
+
+> **Note:** Official UHCR 6.0 cross-backend benchmarks will be published in **version 6.1**. The measurements cited below come from UHCR's representative `cpu_avx2` baseline (`Intel Core i7-7600U CPU @ 2.80GHz`, 256-bit YMM vectorization) alongside architectural guarantees verified in UHCR 6.0.
+
+UHCR 6.0 is built to outperform standard interpreted Python and unchecked JIT runtimes in workloads where **hardware vectorization**, **safety-before-execution**, and **deterministic runtime telemetry** matter most.
+
+---
+
+## Scenario 1: Compute-Bound Dense Matrix Multiplication
+
+**Where standard Python struggles:**
+In pure Python, nested loops over matrices incur per-element interpreter dispatch, dynamic type unboxing, and poor cache locality. Even some lightweight JITs emit scalar loops without aligning buffers to SIMD lane boundaries.
+
+**How UHCR excels:**
+- Uses **64-byte aligned tensor buffers** (`uhcr.tensor`) paired with **AVX2 256-bit YMM vectorization** (and `AVX-512` / `NEON` / `RVV` / `CUDA` on corresponding targets).
+- Keeps inner-loop execution in native machine code with zero Python interpreter overhead.
+
+| Workload | CPython (ms) | UHCR + Plugin (ms) | UHCR Built-in (ms) | UHCR Speedup |
+| :--- | :--- | :--- | :--- | :--- |
+| **Matrix Mul (`500×500`)** | 35.52 | 15.99 (`2.22x`) | 11.99 | **2.96x** |
+
+---
+
+## Scenario 2: High-Volume String Concatenation
+
+**Where standard Python struggles:**
+Repeated string building across millions of items triggers heavy CPython object allocation and reference-counting churn.
+
+**How UHCR excels:**
+- Compiles the concatenation path through UHCR's lowered native/plugin execution path, cutting allocation overhead substantially.
+
+| Workload | CPython (ms) | UHCR + Plugin (ms) | UHCR Built-in (ms) | Best Speedup |
+| :--- | :--- | :--- | :--- | :--- |
+| **String Concat (`5M`)** | 1993.50 | 1289.73 | 1316.12 | **1.55x** |
+
+---
+
+## Scenario 3: Tight Numerical Loops with Integer Safety
+
+**Where traditional C/JIT extensions fail:**
+Most JIT compilers trade safety for raw speed — allowing silent signed 64-bit integer wraparound, `INT64_MIN / -1` traps, or division-by-zero undefined behavior. Conversely, pure Python checks everything in slow interpreted bytecode.
+
+**How UHCR excels:**
+- Combines native compiled loop execution with **ABI v6** checked 64-bit integer arithmetic (`libuhcr_safety.so`).
+- In `10M`-iteration loop summation, UHCR still beats CPython (`189.72 ms` vs. `197.46 ms`, **1.04x**) **while enforcing full overflow, underflow, and division-by-zero checks**.
+
+---
+
+## Scenario 4: Security-Hardened JIT Compilation (`W^X` + Static IR Validation)
+
+**Where conventional JITs leave gaps:**
+Many custom or experimental JITs allocate `RWX` (simultaneously writable and executable) memory pages, exposing processes to JIT-spraying and self-modifying code attacks, and only fail at runtime if generated control flow loops forever.
+
+**How UHCR excels:**
+1. **Strict `W^X` (`RW → RX`) Memory Transitions:** Native code is written to `RW` pages and transitioned to `RX` before execution — pages are never `RWX`. The transition occurs once at compile time (`<1 µs`) with **zero runtime loop overhead**.
+2. **Pre-Codegen Static IR Validation (`validate_ir()`):** Before emitting a single machine instruction, UHCR checks for missing terminators, invalid branch targets, unreachable blocks, constant division-by-zero, and unconditional infinite loops.
+3. **Explicit Native Requirement:** Setting `UHCR_REQUIRE_NATIVE=1` or `allow_python_fallback=False` prevents silent fallback if `libuhcr_safety.so` is unavailable.
+4. **Default-Deny Plugins:** `PluginPermissionPolicy(allow_untrusted=False)` blocks untrusted plugins unless explicitly authorized.
+
+---
+
+## Scenario 5: Memory-Bound Workloads (Honest Parity)
+
+**When NOT to expect magic speedups:**
+For workloads bound entirely by main-memory bandwidth — such as `10M`-element list comprehensions (`1070.77 ms` in UHCR vs. `1075.42 ms` in CPython, **1.00x**) — no compiler can exceed hardware RAM throughput. UHCR avoids regression and maintains parity while preserving safety guarantees.
+
+---
+
+## Scenario 6: Exact Telemetry vs. Timing Guesswork
+
+**Where older runtimes fall short:**
+UHCR 5.3 and many competing wrappers rely on wall-clock timing heuristics to guess whether a kernel hit the cache or fell back.
+
+**How UHCR 6.0 excels:**
+- `uhcr.get_runtime().get_telemetry()` reports **exact** `cache_hits`, `cache_misses`, `last_cache_hit`, and `last_backend`, and compiled functions expose `_uhcr_backend`.
+- Automated tests, CI pipelines, and AI agents can deterministically verify compilation and caching behavior without flaky timing thresholds.
+
+---
+
+## Scenario 7: Multi-ISA Portability & AI-Native Documentation
+
+- **Single Python codebase across hardware:** One `@uhcr.jit` / `uhcr.tensor` API dispatches cleanly across `x86-64` (`AVX-512`, `AVX2`), `AArch64` (`NEON`), `RISC-V` (`RVV`), and `CUDA` via `uhcr.detect()`.
+- **Built for AI coding workflows:** UHCR 6.0 ships machine-readable docs (`llms.txt`, `llms-full.txt`, `mcp-index.json`) directly on GitHub Pages plus the `uhcr mcp_start` runtime server (`stdio` / authenticated `http`), so AI assistants can discover APIs and generate verified code on the first try.
+
+---
+
+## Related Documentation
+
+- [Benchmark Results](results.md)
+- [Benchmark Methodology](methodology.md)
+- [Safety Overview](../safety/overview.md)
 - [AI Agent Integration](../mcp-integration/ai-agent-integration.md)
 
 

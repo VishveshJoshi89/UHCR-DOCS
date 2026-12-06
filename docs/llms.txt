@@ -70,6 +70,7 @@
 - [AI Agent Workflows](https://vishveshjoshi89.github.io/UHCR-DOCS/tutorials/ai-agent-workflows/)
 
 ## Benchmarks
+- [Why UHCR Excels](https://vishveshjoshi89.github.io/UHCR-DOCS/benchmarks/why-uhcr-excels/)
 - [Methodology](https://vishveshjoshi89.github.io/UHCR-DOCS/benchmarks/methodology/)
 - [Results](https://vishveshjoshi89.github.io/UHCR-DOCS/benchmarks/results/)
 - [Reproducing](https://vishveshjoshi89.github.io/UHCR-DOCS/benchmarks/reproducing/)

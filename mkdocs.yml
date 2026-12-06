@@ -143,6 +143,7 @@ nav:
     - Custom Kernels: tutorials/custom-kernels.md
     - AI Agent Workflows: tutorials/ai-agent-workflows.md
   - Benchmarks:
+    - Why UHCR Excels: benchmarks/why-uhcr-excels.md
     - Methodology: benchmarks/methodology.md
     - Results: benchmarks/results.md
     - Reproducing: benchmarks/reproducing.md

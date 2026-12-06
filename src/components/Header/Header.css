@@ -89,6 +89,12 @@
 
 }
 
+@media (min-width: 769px) {
+  .mobile-menu-button {
+    display: none;
+  }
+}
+
 .logo-link{
 
   display:flex;

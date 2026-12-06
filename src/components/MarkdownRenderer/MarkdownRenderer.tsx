@@ -3,7 +3,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeSlug from 'rehype-slug';
 import rehypeSanitize from 'rehype-sanitize';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { CodeBlock } from '../CodeBlock';
 import type { Heading } from '../../types';
 import './MarkdownRenderer.css';
@@ -13,7 +13,31 @@ interface MarkdownRendererProps {
   onHeadingsExtracted?: (headings: Heading[]) => void;
 }
 
+function resolveDocLink(currentPathname: string, href: string): string {
+  const [rawPath, hash] = href.split('#');
+  const cleanCurrent = currentPathname.replace(/^\/docs\/?/, '').replace(/\/$/, '');
+  const segments = cleanCurrent ? cleanCurrent.split('/') : [];
+  // Drop current page filename to get current directory (empty for /docs index)
+  if (segments.length > 0) {
+    segments.pop();
+  }
+
+  for (const part of rawPath.replace(/\.md$/, '').split('/')) {
+    if (!part || part === '.') continue;
+    if (part === '..') {
+      segments.pop();
+    } else {
+      segments.push(part);
+    }
+  }
+
+  const joined = segments.join('/');
+  const baseRoute = !joined || joined === 'index' ? '/docs' : `/docs/${joined}`;
+  return hash ? `${baseRoute}#${hash}` : baseRoute;
+}
+
 export function MarkdownRenderer({ content, onHeadingsExtracted }: MarkdownRendererProps) {
+  const { pathname } = useLocation();
   useEffect(() => {
     if (onHeadingsExtracted) {
       // Extract headings from rendered content
@@ -60,9 +84,9 @@ export function MarkdownRenderer({ content, onHeadingsExtracted }: MarkdownRende
             );
           },
           a({ href, children }) {
-            // Convert relative .md links to application routes
-            if (href?.endsWith('.md')) {
-              const routePath = '/docs/' + href.replace('.md', '').replace(/^\.\.\//, '');
+            // Convert relative .md links (including with #anchors) to application routes
+            if (href && !/^https?:\/\//i.test(href) && /\.md(?:#.*)?$/i.test(href)) {
+              const routePath = resolveDocLink(pathname, href);
               return <Link to={routePath}>{children}</Link>;
             }
             

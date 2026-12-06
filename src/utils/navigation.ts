@@ -215,6 +215,11 @@ export const docRoutes: DocRoute[] = [
     title: "AI Agent Workflows",
   },
   {
+    path: "/docs/benchmarks/why-uhcr-excels",
+    markdownFile: `${docsBase}benchmarks/why-uhcr-excels.md`,
+    title: "Why UHCR Excels",
+  },
+  {
     path: "/docs/benchmarks/methodology",
     markdownFile: `${docsBase}benchmarks/methodology.md`,
     title: "Methodology",
@@ -529,8 +534,13 @@ export const navigation: NavItem[] = [
   {
     "id": "benchmarks",
     "label": "Benchmarks",
-    "path": "/docs/benchmarks/methodology",
+    "path": "/docs/benchmarks/why-uhcr-excels",
     "children": [
+      {
+        "id": "benchmarks-why-uhcr-excels",
+        "label": "Why UHCR Excels",
+        "path": "/docs/benchmarks/why-uhcr-excels"
+      },
       {
         "id": "benchmarks-methodology",
         "label": "Methodology",

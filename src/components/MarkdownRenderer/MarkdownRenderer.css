@@ -4,6 +4,8 @@
   max-width: 100%;
   padding: clamp(1rem, 3vw, 2rem);
   color: var(--text-primary);
+  font-size: 1.035rem;
+  line-height: 1.8;
 }
 
 .markdown-content > :first-child {
