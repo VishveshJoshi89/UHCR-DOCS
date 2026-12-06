@@ -64,7 +64,7 @@
   --mono: "JetBrains Mono", "SFMono-Regular", ui-monospace, "Cascadia Code",
     "Segoe UI Mono", Consolas, monospace;
 
-  font: 16.5px/1.7 var(--sans);
+  font: clamp(1rem, calc(0.98rem + 0.16vw), 1.0625rem) / 1.7 var(--sans);
   letter-spacing: -0.005em;
   color: var(--text-primary);
   background: var(--bg-primary);
